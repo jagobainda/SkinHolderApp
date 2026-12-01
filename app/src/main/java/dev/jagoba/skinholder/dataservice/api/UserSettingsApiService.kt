@@ -15,8 +15,8 @@ interface UserSettingsApiService {
     suspend fun getUserInfo(): Response<UserInfoResponse>
 
     @PUT("UserSettings/password")
-    suspend fun changePassword(@Body request: ChangePasswordRequest): Response<String>
+    suspend fun changePassword(@Body request: ChangePasswordRequest): Response<Unit>
 
     @HTTP(method = "DELETE", path = "UserSettings/account", hasBody = true)
-    suspend fun deleteAccount(@Body request: DeleteAccountRequest): Response<String>
+    suspend fun deleteAccount(@Body request: DeleteAccountRequest): Response<Unit>
 }

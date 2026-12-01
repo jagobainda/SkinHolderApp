@@ -10,6 +10,7 @@ import dev.jagoba.skinholder.dataservice.api.ItemPrecioApiService
 import dev.jagoba.skinholder.dataservice.api.ItemsApiService
 import dev.jagoba.skinholder.dataservice.api.LogApiService
 import dev.jagoba.skinholder.dataservice.api.RegistroApiService
+import dev.jagoba.skinholder.dataservice.api.StatsApiService
 import dev.jagoba.skinholder.dataservice.api.SteamPriceApi
 import dev.jagoba.skinholder.dataservice.api.UserItemApiService
 import dev.jagoba.skinholder.dataservice.api.UserSettingsApiService
@@ -20,8 +21,6 @@ import dev.jagoba.skinholder.dataservice.repository.ItemsRepository
 import dev.jagoba.skinholder.dataservice.repository.LogRepository
 import dev.jagoba.skinholder.dataservice.repository.RegistroRepository
 import dev.jagoba.skinholder.dataservice.repository.UserItemRepository
-import dev.jagoba.skinholder.dataservice.repository.UserRepository
-import dev.jagoba.skinholder.dataservice.repository.UserRepositoryImpl
 import dev.jagoba.skinholder.dataservice.repository.UserSettingsRepository
 import dev.jagoba.skinholder.logic.LoggerService
 import javax.inject.Singleton
@@ -29,10 +28,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
-
-    @Provides
-    @Singleton
-    fun provideUserRepository(): UserRepository = UserRepositoryImpl()
 
     @Provides
     @Singleton
@@ -78,6 +73,7 @@ object AppModule {
     @Singleton
     fun provideDashboardRepository(
         registroRepository: RegistroRepository,
+        statsApiService: StatsApiService,
         authSessionManager: AuthSessionManager,
-    ): DashboardRepository = DashboardRepository(registroRepository, authSessionManager)
+    ): DashboardRepository = DashboardRepository(registroRepository, statsApiService, authSessionManager)
 }

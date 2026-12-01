@@ -1,10 +1,12 @@
 package dev.jagoba.skinholder.dataservice.repository
 
+import dev.jagoba.skinholder.core.ProblemDetailsParser
 import dev.jagoba.skinholder.dataservice.api.UserSettingsApiService
 import dev.jagoba.skinholder.models.UserInfoResponse
 import dev.jagoba.skinholder.models.auth.ChangePasswordRequest
 import dev.jagoba.skinholder.models.auth.DeleteAccountRequest
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 
 class UserSettingsRepository @Inject constructor(private val api: UserSettingsApiService) {
 
@@ -13,9 +15,11 @@ class UserSettingsRepository @Inject constructor(private val api: UserSettingsAp
         if (response.isSuccessful) {
             Result.success(response.body() ?: UserInfoResponse())
         } else {
-            val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
-            Result.failure(Exception(errorBody))
+            val message = ProblemDetailsParser.parseErrorMessage(response, "Error ${response.code()}")
+            Result.failure(Exception(message))
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e)
     }
@@ -23,11 +27,13 @@ class UserSettingsRepository @Inject constructor(private val api: UserSettingsAp
     suspend fun changePassword(currentPassword: String, newPassword: String): Result<String> = try {
         val response = api.changePassword(ChangePasswordRequest(currentPassword, newPassword))
         if (response.isSuccessful) {
-            Result.success(response.body() ?: "Contraseña actualizada correctamente.")
+            Result.success("Contraseña actualizada correctamente.")
         } else {
-            val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
-            Result.failure(Exception(errorBody))
+            val message = ProblemDetailsParser.parseErrorMessage(response, "Error al cambiar la contraseña.")
+            Result.failure(Exception(message))
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e)
     }
@@ -35,11 +41,13 @@ class UserSettingsRepository @Inject constructor(private val api: UserSettingsAp
     suspend fun deleteAccount(currentPassword: String): Result<String> = try {
         val response = api.deleteAccount(DeleteAccountRequest(currentPassword))
         if (response.isSuccessful) {
-            Result.success(response.body() ?: "Cuenta eliminada correctamente.")
+            Result.success("Cuenta eliminada correctamente.")
         } else {
-            val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
-            Result.failure(Exception(errorBody))
+            val message = ProblemDetailsParser.parseErrorMessage(response, "Error al eliminar la cuenta.")
+            Result.failure(Exception(message))
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e)
     }

@@ -19,9 +19,6 @@ sealed class LoginUiState {
     data class Error(val message: String) : LoginUiState()
 }
 
-/** One-shot data given to the fragment on first render to pre-fill the form. */
-data class SavedCredentials(val username: String, val password: String, val rememberMe: Boolean)
-
 @HiltViewModel
 class LoginViewModel @Inject constructor(
     private val authRepository: AuthRepository,
@@ -29,42 +26,24 @@ class LoginViewModel @Inject constructor(
     private val sessionExpiredNotifier: SessionExpiredNotifier,
 ) : BaseViewModel<LoginUiState>(LoginUiState.Idle) {
 
-    private val _savePassword = MutableStateFlow(false)
-    val savePassword: StateFlow<Boolean> = _savePassword.asStateFlow()
+    private val _keepSession = MutableStateFlow(false)
+    val keepSession: StateFlow<Boolean> = _keepSession.asStateFlow()
+
+    private val _lastUsername = MutableStateFlow<String?>(null)
+    val lastUsername: StateFlow<String?> = _lastUsername.asStateFlow()
 
     init {
-        // If the user previously chose "Recordarme", restore the checkbox state
-        // so the fragment reflects it. Actual text pre-fill is done via
-        // [getSavedCredentials], which the fragment reads once on view create.
-        if (!authSessionManager.getSavedPassword().isNullOrBlank()) {
-            _savePassword.value = true
+        viewModelScope.launch(exceptionHandler) {
+            _lastUsername.value = authSessionManager.getLastUsername()
         }
     }
 
-    /**
-     * Returns the credentials the fragment should pre-fill on first render, or
-     * `null` if there is nothing saved.
-     */
-    fun getSavedCredentials(): SavedCredentials? {
-        val username = authSessionManager.getUsername()
-        val password = authSessionManager.getSavedPassword()
-        return when {
-            !username.isNullOrBlank() && !password.isNullOrBlank() ->
-                SavedCredentials(username, password, rememberMe = true)
-
-            !username.isNullOrBlank() ->
-                SavedCredentials(username, password = "", rememberMe = false)
-
-            else -> null
-        }
-    }
-
-    fun setSavePassword(value: Boolean) {
-        _savePassword.value = value
+    fun setKeepSession(value: Boolean) {
+        _keepSession.value = value
     }
 
     fun login(username: String, password: String) {
-        if (username.isBlank() || password.isBlank()) {
+        if (username.isBlank() || password.isEmpty()) {
             _uiState.value = LoginUiState.Error("Debes introducir usuario y contraseña.")
             return
         }
@@ -72,27 +51,12 @@ class LoginViewModel @Inject constructor(
         _uiState.value = LoginUiState.Loading
 
         viewModelScope.launch(exceptionHandler) {
-            val result = authRepository.login(username.trim(), password.trim())
+            val result = authRepository.login(username.trim(), password)
             result.fold(
                 onSuccess = { response ->
-                    if (_savePassword.value) {
-                        authSessionManager.saveSessionWithPassword(
-                            response.token,
-                            response.userName,
-                            response.userId,
-                            password.trim(),
-                        )
-                    } else {
-                        authSessionManager.saveSession(
-                            response.token,
-                            response.userName,
-                            response.userId,
-                        )
-                        authSessionManager.clearSavedPassword()
-                    }
+                    authSessionManager.saveSession(response, keepSession = _keepSession.value)
                     sessionExpiredNotifier.reset()
-                    authSessionManager.getOrInitAppStartTime()
-                    _uiState.value = LoginUiState.Success(response.userName)
+                    _uiState.value = LoginUiState.Success(response.user.username)
                 },
                 onFailure = { error ->
                     _uiState.value = LoginUiState.Error(
@@ -101,9 +65,5 @@ class LoginViewModel @Inject constructor(
                 },
             )
         }
-    }
-
-    fun resetState() {
-        _uiState.value = LoginUiState.Idle
     }
 }
