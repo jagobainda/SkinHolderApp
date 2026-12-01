@@ -74,6 +74,7 @@ class AuthInterceptorTest {
         override fun getAccessToken(): String? = accessToken
         override fun getRefreshToken(): String? = null
         override suspend fun updateTokens(tokens: TokenResponse, expectedRefreshToken: String?): Boolean = false
+        override suspend fun clearSession(keepLastUsername: Boolean): Boolean = false
         override suspend fun clearSession(keepLastUsername: Boolean, expectedRefreshToken: String?): Boolean = false
     }
 }

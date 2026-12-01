@@ -369,6 +369,161 @@ class TokenAuthenticatorTest {
         assertTrue(notifier.sessionExpired.replayCache.isEmpty())
     }
 
+    @Test
+    fun concurrent401sShareRecentTransientRefreshFailure() = runBlocking {
+        val store = FakeSessionTokenStore(accessToken = "expired-access", refreshToken = "valid-refresh")
+        val notifier = SessionExpiredNotifier()
+        val refreshCalls = AtomicInteger(0)
+        val refreshStarted = CompletableDeferred<Unit>()
+        val allowFinish = CompletableDeferred<Unit>()
+
+        val authenticator = TokenAuthenticator(
+            tokenStore = store,
+            tokenRefresher = TokenRefresher {
+                refreshCalls.incrementAndGet()
+                refreshStarted.complete(Unit)
+                allowFinish.await()
+                RefreshResult.TransientError("Servicio no disponible")
+            },
+            sessionExpiredNotifier = notifier,
+        )
+
+        val first = async(Dispatchers.Default) {
+            runCatching {
+                authenticator.authenticate(
+                    null,
+                    unauthorizedResponse("expired-access", "https://shapi.jagoba.dev/Registros"),
+                )
+            }.exceptionOrNull()
+        }
+        refreshStarted.await()
+
+        val second = async(Dispatchers.Default) {
+            runCatching {
+                authenticator.authenticate(
+                    null,
+                    unauthorizedResponse("expired-access", "https://shapi.jagoba.dev/UserItems"),
+                )
+            }.exceptionOrNull()
+        }
+        delay(50)
+        allowFinish.complete(Unit)
+
+        val firstError = first.await()
+        val secondError = second.await()
+
+        assertTrue(firstError is IOException && firstError !is SessionExpiredException)
+        assertTrue(secondError is IOException && secondError !is SessionExpiredException)
+        assertEquals("Servicio no disponible", firstError?.message)
+        assertEquals("Servicio no disponible", secondError?.message)
+        assertEquals(1, refreshCalls.get())
+        assertFalse(store.cleared)
+        assertEquals("valid-refresh", store.getRefreshToken())
+        assertTrue(notifier.sessionExpired.replayCache.isEmpty())
+    }
+
+    @Test
+    fun retriesRefreshAfterTransientCooldownOrRefreshTokenChange() {
+        val store = FakeSessionTokenStore(accessToken = "expired-access", refreshToken = "refresh-1")
+        val notifier = SessionExpiredNotifier()
+        val refreshCalls = AtomicInteger(0)
+        var now = 1_000L
+        var nextResult: RefreshResult = RefreshResult.TransientError("Temporal")
+
+        val authenticator = TokenAuthenticator(
+            tokenStore = store,
+            tokenRefresher = TokenRefresher {
+                refreshCalls.incrementAndGet()
+                nextResult
+            },
+            sessionExpiredNotifier = notifier,
+            nowMillis = { now },
+        )
+
+        assertThrows(IOException::class.java) {
+            authenticator.authenticate(null, unauthorizedResponse("expired-access"))
+        }
+        assertEquals(1, refreshCalls.get())
+
+        now += TokenAuthenticator.TRANSIENT_FAILURE_COOLDOWN_MS - 1
+        assertThrows(IOException::class.java) {
+            authenticator.authenticate(null, unauthorizedResponse("expired-access"))
+        }
+        assertEquals(1, refreshCalls.get())
+
+        store.replaceSession("login-access", "refresh-2")
+        assertThrows(IOException::class.java) {
+            authenticator.authenticate(null, unauthorizedResponse("login-access"))
+        }
+        assertEquals(2, refreshCalls.get())
+
+        now += TokenAuthenticator.TRANSIENT_FAILURE_COOLDOWN_MS
+        nextResult = RefreshResult.Success(tokenPair("fresh-access", "refresh-3"))
+        val retried = authenticator.authenticate(null, unauthorizedResponse("login-access"))
+
+        assertEquals(3, refreshCalls.get())
+        assertEquals("Bearer fresh-access", retried?.header(AuthInterceptor.HEADER_AUTHORIZATION))
+        assertEquals("refresh-3", store.getRefreshToken())
+    }
+
+    @Test
+    fun missingRefreshTokenDoesNotClearConcurrentLoginSession() {
+        var store: FakeSessionTokenStore? = null
+        store = FakeSessionTokenStore(
+            accessToken = null,
+            refreshToken = null,
+            onAfterLoadPersistedRefresh = {
+                store?.replaceSession("login-access", "login-refresh")
+            },
+        )
+        val notifier = SessionExpiredNotifier()
+        val authenticator = TokenAuthenticator(
+            tokenStore = store,
+            tokenRefresher = TokenRefresher { RefreshResult.Success(tokenPair("x", "y")) },
+            sessionExpiredNotifier = notifier,
+        )
+
+        assertThrows(SessionExpiredException::class.java) {
+            authenticator.authenticate(null, unauthorizedResponse(token = null))
+        }
+
+        assertFalse(store.cleared)
+        assertEquals("login-access", store.getAccessToken())
+        assertEquals("login-refresh", store.getRefreshToken())
+        assertTrue(notifier.sessionExpired.replayCache.isEmpty())
+    }
+
+    @Test
+    fun invalidSessionOnRefreshDoesNotClearConcurrentLoginSession() = runBlocking {
+        val store = FakeSessionTokenStore(accessToken = "old-access", refreshToken = "old-refresh")
+        val notifier = SessionExpiredNotifier()
+        val refreshStarted = CompletableDeferred<Unit>()
+        val allowFinish = CompletableDeferred<Unit>()
+
+        val authenticator = TokenAuthenticator(
+            tokenStore = store,
+            tokenRefresher = TokenRefresher {
+                refreshStarted.complete(Unit)
+                allowFinish.await()
+                RefreshResult.InvalidSession("Sesión expirada")
+            },
+            sessionExpiredNotifier = notifier,
+        )
+
+        val authAttempt = async(Dispatchers.Default) {
+            runCatching { authenticator.authenticate(null, unauthorizedResponse("old-access")) }.exceptionOrNull()
+        }
+        refreshStarted.await()
+        store.replaceSession("login-access", "login-refresh")
+        allowFinish.complete(Unit)
+
+        assertTrue(authAttempt.await() is SessionExpiredException)
+        assertFalse(store.cleared)
+        assertEquals("login-access", store.getAccessToken())
+        assertEquals("login-refresh", store.getRefreshToken())
+        assertTrue(notifier.sessionExpired.replayCache.isEmpty())
+    }
+
     private fun unauthorizedResponse(
         token: String?,
         url: String = "https://shapi.jagoba.dev/Registros",
@@ -401,6 +556,7 @@ class TokenAuthenticatorTest {
     private class FakeSessionTokenStore(
         @Volatile private var accessToken: String?,
         @Volatile private var refreshToken: String?,
+        private val onAfterLoadPersistedRefresh: (() -> Unit)? = null,
     ) : SessionTokenStore {
 
         @Volatile
@@ -413,6 +569,17 @@ class TokenAuthenticatorTest {
 
         override fun getRefreshToken(): String? = refreshToken
 
+        override suspend fun loadPersistedRefreshToken(): String? {
+            val current = refreshToken
+            onAfterLoadPersistedRefresh?.invoke()
+            return current
+        }
+
+        fun replaceSession(newAccessToken: String?, newRefreshToken: String?) = synchronized(this) {
+            accessToken = newAccessToken
+            refreshToken = newRefreshToken
+        }
+
         override suspend fun updateTokens(tokens: TokenResponse, expectedRefreshToken: String?): Boolean =
             synchronized(this) {
                 if (expectedRefreshToken != null && refreshToken != expectedRefreshToken) {
@@ -423,9 +590,17 @@ class TokenAuthenticatorTest {
                 true
             }
 
+        override suspend fun clearSession(keepLastUsername: Boolean): Boolean = synchronized(this) {
+            cleared = true
+            lastClearKeptUsername = keepLastUsername
+            accessToken = null
+            refreshToken = null
+            true
+        }
+
         override suspend fun clearSession(keepLastUsername: Boolean, expectedRefreshToken: String?): Boolean =
             synchronized(this) {
-                if (expectedRefreshToken != null && refreshToken != expectedRefreshToken) {
+                if (refreshToken != expectedRefreshToken) {
                     return false
                 }
                 cleared = true

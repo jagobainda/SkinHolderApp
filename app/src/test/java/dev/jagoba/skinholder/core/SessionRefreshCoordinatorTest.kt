@@ -212,9 +212,16 @@ class SessionRefreshCoordinatorTest {
                 true
             }
 
+        override suspend fun clearSession(keepLastUsername: Boolean): Boolean = synchronized(this) {
+            cleared = true
+            accessToken = null
+            refreshToken = null
+            true
+        }
+
         override suspend fun clearSession(keepLastUsername: Boolean, expectedRefreshToken: String?): Boolean =
             synchronized(this) {
-                if (expectedRefreshToken != null && refreshToken != expectedRefreshToken) return false
+                if (refreshToken != expectedRefreshToken) return false
                 cleared = true
                 accessToken = null
                 refreshToken = null
