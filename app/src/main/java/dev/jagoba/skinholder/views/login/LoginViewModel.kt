@@ -54,6 +54,10 @@ class LoginViewModel @Inject constructor(
             val result = authRepository.login(username.trim(), password)
             result.fold(
                 onSuccess = { response ->
+                    val previousRefreshToken = authSessionManager.loadPersistedRefreshToken()
+                    if (!previousRefreshToken.isNullOrBlank() && previousRefreshToken != response.refreshToken) {
+                        authRepository.logout(previousRefreshToken)
+                    }
                     authSessionManager.saveSession(response, keepSession = _keepSession.value)
                     sessionExpiredNotifier.reset()
                     _uiState.value = LoginUiState.Success(response.user.username)

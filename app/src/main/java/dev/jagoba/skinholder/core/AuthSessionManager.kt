@@ -112,28 +112,37 @@ class AuthSessionManager @Inject constructor(
             true
         }
 
+    override suspend fun clearSession(keepLastUsername: Boolean): Boolean = stateMutex.withLock {
+        clearSessionLocked(keepLastUsername)
+        true
+    }
+
     override suspend fun clearSession(keepLastUsername: Boolean, expectedRefreshToken: String?): Boolean =
         stateMutex.withLock {
-            if (expectedRefreshToken != null && refreshToken != expectedRefreshToken) {
+            if (refreshToken != expectedRefreshToken) {
                 return@withLock false
             }
-            accessToken = null
-            refreshToken = null
-            persistRefreshToken = false
-            persistedRefreshLoaded = true
-            username = null
-            userId = 0
-            appStartTimeMillis = 0L
-            runCatching {
-                dataStore.edit { prefs ->
-                    prefs.remove(KEY_ENCRYPTED_REFRESH_TOKEN)
-                    if (!keepLastUsername) {
-                        prefs.remove(KEY_LAST_USERNAME)
-                    }
-                }
-            }
+            clearSessionLocked(keepLastUsername)
             true
         }
+
+    private suspend fun clearSessionLocked(keepLastUsername: Boolean) {
+        accessToken = null
+        refreshToken = null
+        persistRefreshToken = false
+        persistedRefreshLoaded = true
+        username = null
+        userId = 0
+        appStartTimeMillis = 0L
+        runCatching {
+            dataStore.edit { prefs ->
+                prefs.remove(KEY_ENCRYPTED_REFRESH_TOKEN)
+                if (!keepLastUsername) {
+                    prefs.remove(KEY_LAST_USERNAME)
+                }
+            }
+        }
+    }
 
     private suspend fun persistState(username: String, refreshToken: String, keepSession: Boolean) {
         val encryptedRefresh = if (keepSession) {

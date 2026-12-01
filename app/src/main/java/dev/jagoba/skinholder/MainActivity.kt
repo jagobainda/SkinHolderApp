@@ -11,6 +11,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withStarted
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.setupWithNavController
@@ -73,24 +74,27 @@ class MainActivity : AppCompatActivity() {
             isStartupReady = true
         } else {
             lifecycleScope.launch {
-                when (val result = sessionRefreshCoordinator.restoreSession()) {
-                    is StartupRestoreResult.Restored -> {
-                        globalViewModel.refreshSessionState()
-                        setupNavigation(navController, navView, R.id.navigation_home)
-                    }
+                val result = sessionRefreshCoordinator.restoreSession()
+                lifecycle.withStarted {
+                    when (result) {
+                        is StartupRestoreResult.Restored -> {
+                            globalViewModel.refreshSessionState()
+                            setupNavigation(navController, navView, R.id.navigation_home)
+                        }
 
-                    is StartupRestoreResult.NoSession,
-                    is StartupRestoreResult.InvalidSession,
-                    -> {
-                        setupNavigation(navController, navView, R.id.navigation_login)
-                    }
+                        is StartupRestoreResult.NoSession,
+                        is StartupRestoreResult.InvalidSession,
+                        -> {
+                            setupNavigation(navController, navView, R.id.navigation_login)
+                        }
 
-                    is StartupRestoreResult.TransientError -> {
-                        setupNavigation(navController, navView, R.id.navigation_login)
-                        Snackbar.make(binding.container, result.message, Snackbar.LENGTH_LONG).show()
+                        is StartupRestoreResult.TransientError -> {
+                            setupNavigation(navController, navView, R.id.navigation_login)
+                            Snackbar.make(binding.container, result.message, Snackbar.LENGTH_LONG).show()
+                        }
                     }
+                    isStartupReady = true
                 }
-                isStartupReady = true
             }
         }
 

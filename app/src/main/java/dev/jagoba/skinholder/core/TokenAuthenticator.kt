@@ -4,11 +4,9 @@ import dev.jagoba.skinholder.models.auth.TokenResponse
 import java.io.IOException
 import java.net.HttpURLConnection
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import okhttp3.Authenticator
 import okhttp3.Request
 import okhttp3.Response
@@ -19,7 +17,8 @@ interface SessionTokenStore {
     fun getRefreshToken(): String?
     suspend fun loadPersistedRefreshToken(): String? = getRefreshToken()
     suspend fun updateTokens(tokens: TokenResponse, expectedRefreshToken: String? = null): Boolean
-    suspend fun clearSession(keepLastUsername: Boolean = false, expectedRefreshToken: String? = null): Boolean
+    suspend fun clearSession(keepLastUsername: Boolean = false): Boolean
+    suspend fun clearSession(keepLastUsername: Boolean = false, expectedRefreshToken: String?): Boolean
 }
 
 fun interface TokenRefresher {
@@ -31,7 +30,19 @@ class TokenAuthenticator(
     private val tokenRefresher: TokenRefresher,
     private val sessionExpiredNotifier: SessionExpiredNotifier,
     private val refreshMutex: Mutex = Mutex(),
+    private val nowMillis: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
 ) : Authenticator {
+
+    private data class TransientFailure(
+        val refreshToken: String,
+        val timestampMillis: Long,
+        val message: String,
+        val cause: Throwable?,
+    ) {
+        fun toIOException(): IOException = IOException(message, cause)
+    }
+
+    private var lastTransientFailure: TransientFailure? = null
 
     override fun authenticate(route: Route?, response: Response): Request? {
         val request = response.request
@@ -45,7 +56,10 @@ class TokenAuthenticator(
         return runBlocking {
             refreshMutex.withLock {
                 if (hasPriorUnauthorized(response)) {
-                    expireSession()
+                    val currentToken = tokenStore.getAccessToken()
+                    if (currentToken.isNullOrBlank() || currentToken == requestToken) {
+                        expireSession(expectedRefreshToken = tokenStore.loadPersistedRefreshToken())
+                    }
                     throw SessionExpiredException()
                 }
 
@@ -56,31 +70,41 @@ class TokenAuthenticator(
 
                 val refreshToken = tokenStore.loadPersistedRefreshToken()
                 if (refreshToken.isNullOrBlank()) {
-                    expireSession()
+                    expireSession(expectedRefreshToken = refreshToken)
                     throw SessionExpiredException()
                 }
 
+                val recentFailure = lastTransientFailure
+                if (recentFailure != null &&
+                    recentFailure.refreshToken == refreshToken &&
+                    nowMillis() - recentFailure.timestampMillis in 0 until TRANSIENT_FAILURE_COOLDOWN_MS
+                ) {
+                    throw recentFailure.toIOException()
+                }
+
                 val result = try {
-                    withContext(NonCancellable) {
-                        tokenRefresher.refresh(refreshToken)
-                    }
+                    tokenRefresher.refresh(refreshToken)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: IOException) {
+                    recordTransientFailure(refreshToken, e.message ?: DEFAULT_REFRESH_ERROR, e)
                     throw e
                 } catch (e: Exception) {
-                    throw IOException(e.message ?: "Error al renovar la sesión", e)
+                    val io = IOException(e.message ?: DEFAULT_REFRESH_ERROR, e)
+                    recordTransientFailure(refreshToken, io.message ?: DEFAULT_REFRESH_ERROR, io)
+                    throw io
                 }
 
                 when (result) {
                     is RefreshResult.Success -> {
                         val tokens = result.tokens
                         if (tokens.accessToken.isBlank() || tokens.refreshToken.isBlank()) {
-                            throw IOException("Respuesta inválida del servidor")
+                            val io = IOException("Respuesta inválida del servidor")
+                            recordTransientFailure(refreshToken, io.message ?: DEFAULT_REFRESH_ERROR, io)
+                            throw io
                         }
-                        val updated = withContext(NonCancellable) {
-                            tokenStore.updateTokens(tokens, expectedRefreshToken = refreshToken)
-                        }
+                        lastTransientFailure = null
+                        val updated = tokenStore.updateTokens(tokens, expectedRefreshToken = refreshToken)
                         if (!updated) {
                             throw SessionExpiredException()
                         }
@@ -88,23 +112,35 @@ class TokenAuthenticator(
                     }
 
                     is RefreshResult.InvalidSession -> {
+                        lastTransientFailure = null
                         expireSession(expectedRefreshToken = refreshToken)
                         throw SessionExpiredException()
                     }
 
                     is RefreshResult.TransientError -> {
-                        val ioCause = result.cause as? IOException
-                        throw ioCause ?: IOException(result.message, result.cause)
+                        val io = (result.cause as? IOException) ?: IOException(result.message, result.cause)
+                        recordTransientFailure(refreshToken, io.message ?: result.message, io)
+                        throw io
                     }
                 }
             }
         }
     }
 
-    private suspend fun expireSession(expectedRefreshToken: String? = null) {
-        val cleared = withContext(NonCancellable) {
-            tokenStore.clearSession(keepLastUsername = true, expectedRefreshToken = expectedRefreshToken)
-        }
+    private fun recordTransientFailure(refreshToken: String, message: String, cause: Throwable?) {
+        lastTransientFailure = TransientFailure(
+            refreshToken = refreshToken,
+            timestampMillis = nowMillis(),
+            message = message,
+            cause = cause,
+        )
+    }
+
+    private suspend fun expireSession(expectedRefreshToken: String?) {
+        val cleared = tokenStore.clearSession(
+            keepLastUsername = true,
+            expectedRefreshToken = expectedRefreshToken,
+        )
         if (cleared) {
             sessionExpiredNotifier.notifySessionExpired()
         }
@@ -122,4 +158,10 @@ class TokenAuthenticator(
     private fun Request.withBearer(token: String): Request = newBuilder()
         .header(AuthInterceptor.HEADER_AUTHORIZATION, "${AuthInterceptor.BEARER_PREFIX}$token")
         .build()
+
+    companion object {
+        private const val NANOS_PER_MILLI = 1_000_000L
+        private const val DEFAULT_REFRESH_ERROR = "Error al renovar la sesión"
+        internal const val TRANSIENT_FAILURE_COOLDOWN_MS = 3_000L
+    }
 }
