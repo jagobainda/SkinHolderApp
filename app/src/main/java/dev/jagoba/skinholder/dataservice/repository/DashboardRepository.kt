@@ -1,15 +1,18 @@
 package dev.jagoba.skinholder.dataservice.repository
 
 import dev.jagoba.skinholder.core.AuthSessionManager
+import dev.jagoba.skinholder.dataservice.api.StatsApiService
 import dev.jagoba.skinholder.models.dashboard.ConnectionStats
 import dev.jagoba.skinholder.models.dashboard.DashboardStats
 import dev.jagoba.skinholder.models.dashboard.LastRegistryStats
 import dev.jagoba.skinholder.models.dashboard.LatencyStats
 import dev.jagoba.skinholder.models.dashboard.VarianceStats
+import dev.jagoba.skinholder.models.dashboard.toVarianceStats
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.system.measureTimeMillis
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -17,19 +20,10 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/**
- * Aggregates the four data sources rendered on the Home dashboard:
- *  1. Connection status against the backend API (status + ping + uptime).
- *  2. Last [Registro] totals.
- *  3. External latency (steamcommunity, gamerpay, csfloat) measured with HEAD requests.
- *  4. Variance percentages from the backend (`/Registros/GetVarianceStats`).
- *
- * All four are fetched in parallel, equivalent to the `Promise.all` in
- * `useDashboard.ts` of `SkinHolderWeb`.
- */
 @Singleton
 class DashboardRepository @Inject constructor(
     private val registroRepository: RegistroRepository,
+    private val statsApiService: StatsApiService,
     private val authSessionManager: AuthSessionManager,
 ) {
 
@@ -42,12 +36,12 @@ class DashboardRepository @Inject constructor(
 
     suspend fun getDashboardStats(): DashboardStats = coroutineScope {
         val lastRegistroDeferred = async { registroRepository.getLastRegistro() }
-        val varianceDeferred = async { registroRepository.getVarianceStats() }
+        val varianceDeferred = async { fetchVarianceStats() }
         val dbPingDeferred = async { measureDatabaseLatency() }
         val externalLatenciesDeferred = async { measureAllLatencies() }
 
         val lastRegistroResult = lastRegistroDeferred.await()
-        val varianceResult = varianceDeferred.await()
+        val variance = varianceDeferred.await()
         val dbPing = dbPingDeferred.await()
         val externalLatencies = externalLatenciesDeferred.await()
 
@@ -66,14 +60,25 @@ class DashboardRepository @Inject constructor(
             )
         }
 
-        val variance = varianceResult.getOrNull() ?: VarianceStats()
-
         DashboardStats(
             connection = connection,
             lastRegistry = lastRegistry,
             latency = externalLatencies,
             variance = variance,
         )
+    }
+
+    private suspend fun fetchVarianceStats(): VarianceStats = try {
+        val response = statsApiService.getSummary()
+        if (response.isSuccessful) {
+            response.body()?.toVarianceStats() ?: VarianceStats()
+        } else {
+            VarianceStats()
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        VarianceStats()
     }
 
     private fun calculateUptimeHours(): Long {
@@ -98,21 +103,17 @@ class DashboardRepository @Inject constructor(
     }
 
     private fun measureHead(url: String): Long = runCatching {
-        var ms = 0L
         val request = Request.Builder().url(url).head().build()
-        ms = measureTimeMillis {
+        measureTimeMillis {
             pingClient.newCall(request).execute().use { /* ignore body */ }
         }
-        ms
     }.getOrDefault(PING_FAILED)
 
     private fun measureGet(url: String): Long = runCatching {
-        var ms = 0L
         val request = Request.Builder().url(url).get().build()
-        ms = measureTimeMillis {
+        measureTimeMillis {
             pingClient.newCall(request).execute().use { /* ignore body */ }
         }
-        ms
     }.getOrDefault(PING_FAILED)
 
     companion object {
