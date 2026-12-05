@@ -38,22 +38,8 @@ class LoginFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        prefillSavedCredentials()
         setupListeners()
         observeState()
-    }
-
-    private fun prefillSavedCredentials() {
-        // Only pre-fill when the fields are empty so we don't clobber text the
-        // user may have typed before a configuration change.
-        val saved = viewModel.getSavedCredentials() ?: return
-        if (binding.editUsername.text.isNullOrEmpty()) {
-            binding.editUsername.setText(saved.username)
-        }
-        if (binding.editPassword.text.isNullOrEmpty() && saved.password.isNotEmpty()) {
-            binding.editPassword.setText(saved.password)
-        }
-        binding.checkRememberMe.isChecked = saved.rememberMe
     }
 
     private fun setupListeners() {
@@ -71,7 +57,7 @@ class LoginFragment : Fragment() {
         }
 
         binding.checkRememberMe.setOnCheckedChangeListener { _, isChecked ->
-            viewModel.setSavePassword(isChecked)
+            viewModel.setKeepSession(isChecked)
         }
 
         binding.btnRegister.setOnClickListener {
@@ -115,9 +101,16 @@ class LoginFragment : Fragment() {
                     }
                 }
                 launch {
-                    viewModel.savePassword.collect { checked ->
+                    viewModel.keepSession.collect { checked ->
                         if (binding.checkRememberMe.isChecked != checked) {
                             binding.checkRememberMe.isChecked = checked
+                        }
+                    }
+                }
+                launch {
+                    viewModel.lastUsername.collect { username ->
+                        if (binding.editUsername.text.isNullOrEmpty() && !username.isNullOrBlank()) {
+                            binding.editUsername.setText(username)
                         }
                     }
                 }

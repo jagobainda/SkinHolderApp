@@ -1,134 +1,187 @@
 package dev.jagoba.skinholder.core
 
 import android.content.Context
-import android.content.SharedPreferences
-import android.util.Base64
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.jagoba.skinholder.models.auth.TokenResponse
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
-import org.json.JSONObject
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+private val Context.authDataStore: DataStore<Preferences> by preferencesDataStore(name = "auth_session")
 
 @Singleton
-class AuthSessionManager @Inject constructor(@ApplicationContext context: Context) {
+class AuthSessionManager @Inject constructor(
+    @ApplicationContext context: Context,
+    private val keystoreCipher: KeystoreCipher,
+) : SessionTokenStore {
 
-    private val prefs: SharedPreferences
+    private val dataStore: DataStore<Preferences> = context.applicationContext.authDataStore
+    private val stateMutex = Mutex()
 
-    init {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
+    @Volatile
+    private var accessToken: String? = null
 
-        prefs = EncryptedSharedPreferences.create(
-            context,
-            "auth_prefs",
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-    }
+    @Volatile
+    private var refreshToken: String? = null
 
-    fun saveSession(token: String, username: String, userId: Int) {
-        prefs.edit()
-            .putString(KEY_TOKEN, token)
-            .putString(KEY_USERNAME, username)
-            .putInt(KEY_USER_ID, userId)
-            .apply()
-    }
+    @Volatile
+    private var persistRefreshToken: Boolean = false
 
-    fun saveSessionWithPassword(token: String, username: String, userId: Int, password: String) {
-        prefs.edit()
-            .putString(KEY_TOKEN, token)
-            .putString(KEY_USERNAME, username)
-            .putInt(KEY_USER_ID, userId)
-            .putString(KEY_SAVED_PASSWORD, password)
-            .apply()
-    }
+    @Volatile
+    private var persistedRefreshLoaded: Boolean = false
 
-    fun getSavedPassword(): String? = prefs.getString(KEY_SAVED_PASSWORD, null)
+    @Volatile
+    private var username: String? = null
 
-    fun clearSavedPassword() {
-        prefs.edit().remove(KEY_SAVED_PASSWORD).apply()
-    }
+    @Volatile
+    private var userId: Int = 0
 
-    fun getToken(): String? = prefs.getString(KEY_TOKEN, null)
+    @Volatile
+    private var appStartTimeMillis: Long = 0L
 
-    fun getUsername(): String? = prefs.getString(KEY_USERNAME, null)
+    override fun getAccessToken(): String? = accessToken
 
-    fun getUserId(): Int = prefs.getInt(KEY_USER_ID, 0)
+    override fun getRefreshToken(): String? = refreshToken
 
-    fun isLoggedIn(): Boolean = !getToken().isNullOrBlank()
+    fun getUsername(): String? = username
 
-    /**
-     * Returns the absolute expiration time (epoch millis) of the current JWT token,
-     * decoded from its `exp` claim. Returns `null` if there is no token, the token
-     * is malformed, or the claim is missing.
-     */
-    fun getTokenExpiryMillis(): Long? {
-        val token = getToken() ?: return null
-        return try {
-            val parts = token.split(".")
-            if (parts.size < 2) return null
-            val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-            val payload = String(Base64.decode(parts[1], flags), Charsets.UTF_8)
-            val exp = JSONObject(payload).optLong("exp", 0L)
-            if (exp > 0L) exp * 1000L else null
-        } catch (_: Exception) {
-            null
-        }
-    }
+    fun getUserId(): Int = userId
 
-    /**
-     * Returns `true` if the current token is present and its `exp` claim is in the
-     * past. Returns `false` if there is no token or the expiration cannot be read
-     * (in which case server-side validation should be used).
-     */
-    fun isTokenExpired(): Boolean {
-        val expiry = getTokenExpiryMillis() ?: return false
-        return System.currentTimeMillis() >= expiry
-    }
+    fun isLoggedIn(): Boolean = !accessToken.isNullOrBlank()
 
-    /**
-     * Returns the timestamp (epoch millis) at which the current app session was first started.
-     * If not yet recorded, it is initialized to the current time and persisted.
-     */
     fun getOrInitAppStartTime(): Long {
-        val saved = prefs.getLong(KEY_APP_START_TIME, 0L)
-        if (saved > 0L) return saved
+        val current = appStartTimeMillis
+        if (current > 0L) return current
         val now = System.currentTimeMillis()
-        prefs.edit().putLong(KEY_APP_START_TIME, now).apply()
+        appStartTimeMillis = now
         return now
     }
 
-    /**
-     * Clears only the auth token and session metadata, preserving saved credentials
-     * so the login form can be pre-filled after an expired session.
-     * Use this from the interceptor on 401. Use [clearSession] for explicit logout.
-     */
-    fun clearAuthToken() {
-        prefs.edit()
-            .remove(KEY_TOKEN)
-            .remove(KEY_USER_ID)
-            .remove(KEY_APP_START_TIME)
-            .apply()
+    suspend fun getLastUsername(): String? = readPreferences()[KEY_LAST_USERNAME]
+
+    override suspend fun loadPersistedRefreshToken(): String? = stateMutex.withLock {
+        refreshToken?.takeIf { it.isNotBlank() }?.let { return@withLock it }
+        if (persistedRefreshLoaded) return@withLock null
+        persistedRefreshLoaded = true
+
+        val encrypted = readPreferences()[KEY_ENCRYPTED_REFRESH_TOKEN]
+        if (encrypted.isNullOrBlank()) return@withLock null
+        val decrypted = keystoreCipher.decrypt(encrypted)
+        if (decrypted.isNullOrBlank()) {
+            clearPersistedRefreshToken()
+            return@withLock null
+        }
+        refreshToken = decrypted
+        persistRefreshToken = true
+        decrypted
     }
 
-    fun clearSession() {
-        prefs.edit()
-            .remove(KEY_TOKEN)
-            .remove(KEY_USERNAME)
-            .remove(KEY_USER_ID)
-            .remove(KEY_SAVED_PASSWORD)
-            .remove(KEY_APP_START_TIME)
-            .apply()
+    suspend fun saveSession(tokens: TokenResponse, keepSession: Boolean) = stateMutex.withLock {
+        accessToken = tokens.accessToken
+        refreshToken = tokens.refreshToken
+        persistRefreshToken = keepSession
+        persistedRefreshLoaded = true
+        username = tokens.user.username
+        userId = tokens.user.id
+        getOrInitAppStartTime()
+        persistState(tokens.user.username, tokens.refreshToken, keepSession)
     }
+
+    override suspend fun updateTokens(tokens: TokenResponse, expectedRefreshToken: String?): Boolean =
+        stateMutex.withLock {
+            if (expectedRefreshToken != null && refreshToken != expectedRefreshToken) {
+                return@withLock false
+            }
+            accessToken = tokens.accessToken
+            refreshToken = tokens.refreshToken
+            persistedRefreshLoaded = true
+            username = tokens.user.username
+            userId = tokens.user.id
+            getOrInitAppStartTime()
+            persistState(tokens.user.username, tokens.refreshToken, persistRefreshToken)
+            true
+        }
+
+    override suspend fun clearSession(keepLastUsername: Boolean): Boolean = stateMutex.withLock {
+        clearSessionLocked(keepLastUsername)
+        true
+    }
+
+    override suspend fun clearSession(keepLastUsername: Boolean, expectedRefreshToken: String?): Boolean =
+        stateMutex.withLock {
+            if (refreshToken != expectedRefreshToken) {
+                return@withLock false
+            }
+            clearSessionLocked(keepLastUsername)
+            true
+        }
+
+    private suspend fun clearSessionLocked(keepLastUsername: Boolean) {
+        accessToken = null
+        refreshToken = null
+        persistRefreshToken = false
+        persistedRefreshLoaded = true
+        username = null
+        userId = 0
+        appStartTimeMillis = 0L
+        runCatching {
+            dataStore.edit { prefs ->
+                prefs.remove(KEY_ENCRYPTED_REFRESH_TOKEN)
+                if (!keepLastUsername) {
+                    prefs.remove(KEY_LAST_USERNAME)
+                }
+            }
+        }
+    }
+
+    private suspend fun persistState(username: String, refreshToken: String, keepSession: Boolean) {
+        val encryptedRefresh = if (keepSession) {
+            runCatching { keystoreCipher.encrypt(refreshToken) }.getOrNull()
+        } else {
+            null
+        }
+        runCatching {
+            dataStore.edit { prefs ->
+                prefs[KEY_LAST_USERNAME] = username
+                if (encryptedRefresh != null) {
+                    prefs[KEY_ENCRYPTED_REFRESH_TOKEN] = encryptedRefresh
+                } else {
+                    prefs.remove(KEY_ENCRYPTED_REFRESH_TOKEN)
+                }
+            }
+        }
+    }
+
+    private suspend fun clearPersistedRefreshToken() {
+        runCatching {
+            dataStore.edit { prefs ->
+                prefs.remove(KEY_ENCRYPTED_REFRESH_TOKEN)
+            }
+        }
+    }
+
+    private suspend fun readPreferences(): Preferences = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .first()
 
     companion object {
-        private const val KEY_TOKEN = "auth_token"
-        private const val KEY_USERNAME = "auth_username"
-        private const val KEY_USER_ID = "auth_user_id"
-        private const val KEY_SAVED_PASSWORD = "auth_saved_password"
-        private const val KEY_APP_START_TIME = "app_start_time"
+        private val KEY_ENCRYPTED_REFRESH_TOKEN = stringPreferencesKey("encrypted_refresh_token")
+        private val KEY_LAST_USERNAME = stringPreferencesKey("last_username")
     }
 }

@@ -5,9 +5,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.jagoba.skinholder.core.AuthSessionManager
 import dev.jagoba.skinholder.core.BaseViewModel
 import dev.jagoba.skinholder.core.SessionExpiredException
+import dev.jagoba.skinholder.dataservice.repository.AuthRepository
 import dev.jagoba.skinholder.dataservice.repository.UserSettingsRepository
-import dev.jagoba.skinholder.logic.LoggerService
-import dev.jagoba.skinholder.models.enums.ELogType
 import java.text.SimpleDateFormat
 import java.util.Locale
 import javax.inject.Inject
@@ -34,8 +33,8 @@ sealed class UserSettingsEvent {
 @HiltViewModel
 class UserSettingsViewModel @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
+    private val authRepository: AuthRepository,
     private val authSessionManager: AuthSessionManager,
-    private val loggerService: LoggerService,
 ) : BaseViewModel<UserSettingsUiState>(UserSettingsUiState.Loading) {
 
     private val _isLoading = MutableStateFlow(false)
@@ -81,16 +80,28 @@ class UserSettingsViewModel @Inject constructor(
 
     fun changePassword(currentPassword: String, newPassword: String, confirmPassword: String) {
         viewModelScope.launch(exceptionHandler) {
-            if (currentPassword.isBlank()) {
+            if (currentPassword.isEmpty()) {
                 _events.emit(UserSettingsEvent.PasswordError("Introduce tu contraseña actual."))
                 return@launch
             }
-            if (newPassword.isBlank()) {
+            if (newPassword.isEmpty()) {
                 _events.emit(UserSettingsEvent.PasswordError("Introduce la nueva contraseña."))
                 return@launch
             }
-            if (newPassword.length < 6) {
-                _events.emit(UserSettingsEvent.PasswordError("La nueva contraseña debe tener al menos 6 caracteres."))
+            if (newPassword.length < MIN_PASSWORD_LENGTH) {
+                _events.emit(
+                    UserSettingsEvent.PasswordError(
+                        "La nueva contraseña debe tener al menos $MIN_PASSWORD_LENGTH caracteres.",
+                    ),
+                )
+                return@launch
+            }
+            if (newPassword.length > MAX_PASSWORD_LENGTH) {
+                _events.emit(
+                    UserSettingsEvent.PasswordError(
+                        "La nueva contraseña no puede superar los $MAX_PASSWORD_LENGTH caracteres.",
+                    ),
+                )
                 return@launch
             }
             if (newPassword != confirmPassword) {
@@ -119,7 +130,7 @@ class UserSettingsViewModel @Inject constructor(
 
     fun deleteAccount(password: String) {
         viewModelScope.launch(exceptionHandler) {
-            if (password.isBlank()) {
+            if (password.isEmpty()) {
                 _events.emit(UserSettingsEvent.DeleteError("Introduce tu contraseña para confirmar."))
                 return@launch
             }
@@ -127,7 +138,6 @@ class UserSettingsViewModel @Inject constructor(
             _isLoading.value = true
             userSettingsRepository.deleteAccount(password).fold(
                 onSuccess = {
-                    loggerService.sendLog("Cuenta eliminada por el usuario", ELogType.Info)
                     authSessionManager.clearSession()
                     _events.emit(UserSettingsEvent.AccountDeleted)
                 },
@@ -143,8 +153,17 @@ class UserSettingsViewModel @Inject constructor(
 
     fun logout() {
         viewModelScope.launch(exceptionHandler) {
+            _isLoading.value = true
+            val refreshToken = authSessionManager.getRefreshToken()
             authSessionManager.clearSession()
+            authRepository.logout(refreshToken)
+            _isLoading.value = false
             _events.emit(UserSettingsEvent.LoggedOut)
         }
+    }
+
+    companion object {
+        private const val MIN_PASSWORD_LENGTH = 15
+        private const val MAX_PASSWORD_LENGTH = 128
     }
 }
