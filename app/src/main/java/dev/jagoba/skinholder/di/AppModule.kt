@@ -5,7 +5,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dev.jagoba.skinholder.core.AuthSessionManager
-import dev.jagoba.skinholder.dataservice.api.ExternalApiService
+import dev.jagoba.skinholder.dataservice.api.CSFloatApi
+import dev.jagoba.skinholder.dataservice.api.GamerPayApi
 import dev.jagoba.skinholder.dataservice.api.ItemPrecioApiService
 import dev.jagoba.skinholder.dataservice.api.ItemsApiService
 import dev.jagoba.skinholder.dataservice.api.LogApiService
@@ -53,10 +54,8 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideExternalRepository(
-        api: ExternalApiService,
-        gamerPayApi: dev.jagoba.skinholder.dataservice.api.GamerPayApi,
-    ): ExternalRepository = ExternalRepository(api, gamerPayApi)
+    fun provideExternalRepository(gamerPayApi: GamerPayApi, csFloatApi: CSFloatApi): ExternalRepository =
+        ExternalRepository(gamerPayApi, csFloatApi)
 
     @Provides
     @Singleton

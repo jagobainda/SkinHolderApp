@@ -258,18 +258,7 @@ class RegistrosViewModel @Inject constructor(
                 }
                 Log.d("RegistrosVM", "GamerPay prices loaded: ${gamerPayPrices.size}")
 
-                val csFloatNames = userItems
-                    .map { it.csFloatMarketHashName.orEmpty().ifBlank { it.itemName.orEmpty() } }
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                val csFloatPrices = if (csFloatNames.isNotEmpty()) {
-                    externalRepository.getCSFloatPrices(csFloatNames).getOrElse { error ->
-                        if (error is SessionExpiredException) return@launch
-                        emptyMap()
-                    }
-                } else {
-                    emptyMap()
-                }
+                val csFloatPrices = externalRepository.getCSFloatPrices().getOrElse { emptyMap() }
 
                 val itemPrecios = mutableListOf<ItemPrecio>()
                 var totalSteam = 0.0
@@ -288,7 +277,7 @@ class RegistrosViewModel @Inject constructor(
                     val gamerPayItem = gamerPayPrices.firstOrNull {
                         it.name.trim().equals(gamerPayLookup.trim(), ignoreCase = true)
                     }
-                    val csFloatPrice = csFloatPrices[csFloatLookup] ?: 0.0
+                    val csFloatPrice = csFloatPrices[csFloatLookup.trim()] ?: 0.0
 
                     Log.d(
                         "RegistrosVM",

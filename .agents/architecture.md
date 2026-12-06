@@ -71,3 +71,9 @@ through
 [SteamPriceApi](../app/src/main/java/dev/jagoba/skinholder/dataservice/api/SteamPriceApi.kt),
 not through SkinHolderAPI, see
 [ADR 0002](decisions/0002-steam-market-requests.md).
+
+Registros CSFloat prices come from the public CSFloat `listings/price-list` and
+`meta/exchange-rates` endpoints, downloaded once per query by
+[CSFloatApi](../app/src/main/java/dev/jagoba/skinholder/dataservice/api/CSFloatApi.kt),
+not through SkinHolderAPI, see
+[ADR 0003](decisions/0003-csfloat-public-price-list.md).

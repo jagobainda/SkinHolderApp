@@ -12,7 +12,6 @@ import dev.jagoba.skinholder.core.SessionRefreshCoordinator
 import dev.jagoba.skinholder.core.TokenAuthenticator
 import dev.jagoba.skinholder.core.TokenRefresher
 import dev.jagoba.skinholder.dataservice.api.AuthApi
-import dev.jagoba.skinholder.dataservice.api.ExternalApiService
 import dev.jagoba.skinholder.dataservice.api.ItemPrecioApiService
 import dev.jagoba.skinholder.dataservice.api.ItemsApiService
 import dev.jagoba.skinholder.dataservice.api.LogApiService
@@ -143,11 +142,6 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideLogApiService(retrofit: Retrofit): LogApiService = retrofit.create(LogApiService::class.java)
-
-    @Provides
-    @Singleton
-    fun provideExternalApiService(retrofit: Retrofit): ExternalApiService =
-        retrofit.create(ExternalApiService::class.java)
 
     @Provides
     @Singleton
