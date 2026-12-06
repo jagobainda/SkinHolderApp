@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 sealed class GlobalEvent {
     data class ShowError(val message: String) : GlobalEvent()
     data object SessionExpired : GlobalEvent()
+    data object LoggedOut : GlobalEvent()
 }
 
 @HiltViewModel
@@ -61,5 +62,10 @@ class GlobalViewModel @Inject constructor(
 
     fun emitError(message: String) {
         _globalEvents.tryEmit(GlobalEvent.ShowError(message))
+    }
+
+    fun emitLoggedOut() {
+        refreshSessionState()
+        _globalEvents.tryEmit(GlobalEvent.LoggedOut)
     }
 }
