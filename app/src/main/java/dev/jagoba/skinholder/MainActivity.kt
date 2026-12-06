@@ -1,5 +1,6 @@
 package dev.jagoba.skinholder
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.activity.viewModels
@@ -120,6 +121,11 @@ class MainActivity : AppCompatActivity() {
                                 navigateToLoginFresh(navController)
                             }
                         }
+
+                        is GlobalEvent.LoggedOut -> startActivity(
+                            Intent(this@MainActivity, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                        )
                     }
                 }
             }

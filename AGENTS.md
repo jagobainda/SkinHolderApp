@@ -37,6 +37,7 @@ Details: [general.md](.agents/general.md#no-comments-in-code).
 | Topic | Read |
 | --- | --- |
 | Refresh token storage | [.agents/decisions/0001-refresh-token-storage-datastore-keystore.md](.agents/decisions/0001-refresh-token-storage-datastore-keystore.md) |
+| Steam market price requests | [.agents/decisions/0002-steam-market-requests.md](.agents/decisions/0002-steam-market-requests.md) |
 
 ## Source references
 

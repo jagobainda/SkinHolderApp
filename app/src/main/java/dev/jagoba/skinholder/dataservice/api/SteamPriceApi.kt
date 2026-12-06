@@ -1,81 +1,39 @@
 package dev.jagoba.skinholder.dataservice.api
 
 import dev.jagoba.skinholder.models.SteamPriceResponse
-import java.io.IOException
-import java.net.URL
+import java.net.URI
+import java.net.URLEncoder
 import javax.inject.Inject
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import org.json.JSONObject
+import kotlinx.coroutines.runInterruptible
 
 class SteamPriceApi @Inject constructor() {
-    private val maxRetries: Int = 5
 
-    private val baseUrl: String =
-        "https://steamcommunity.com/market/priceoverview/?country=%s&currency=%s&appid=%s&market_hash_name=%s"
-
-    /**
-     * Realiza una petición HTTP GET a la API de precios del mercado de Steam.
-     *
-     * @param country el país para la consulta
-     * @param currency la moneda (código numérico de Steam)
-     * @param appId el ID de la aplicación de Steam
-     * @param marketHashName el nombre del artículo en el mercado de Steam
-     * @return la respuesta en un objeto SteamPriceResponse
-     */
-    suspend fun fetchPrice(country: String, currency: Int, appId: Int, marketHashName: String): SteamPriceResponse =
-        coroutineScope {
-            val url = String.format(baseUrl, country, currency, appId, marketHashName)
-
-            var attempt = 0
-            var response: String? = null
-            var failed = false
-            while (attempt <= maxRetries) {
-                try {
-                    val result = async(Dispatchers.IO) {
-                        val steamUrl = URL(url)
-                        val con = steamUrl.openConnection() as HttpsURLConnection
-                        con.requestMethod = "GET"
-
-                        try {
-                            con.inputStream.reader().readText()
-                        } finally {
-                            con.disconnect()
-                        }
-                    }
-                    response = result.await()
-                    break
-                } catch (e: IOException) {
-                    if (attempt == maxRetries) {
-                        response = ""
-                    }
-                    attempt++
-                    failed = true
-                    delay(3000)
-                }
+    suspend fun fetchPrice(marketHashName: String): SteamPriceResponse = runInterruptible(Dispatchers.IO) {
+        val connection = URI(buildUrl(marketHashName)).toURL().openConnection() as HttpsURLConnection
+        try {
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            val statusCode = connection.responseCode
+            val body = if (statusCode in SUCCESS_CODES) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                null
             }
-            SteamPriceResponse(extractPriceFromJson(response), failed)
+            SteamPriceResponse(statusCode, body)
+        } finally {
+            connection.disconnect()
         }
+    }
 
-    /**
-     * Extrae el precio más bajo de la respuesta JSON de Steam.
-     *
-     * @param input Cadena JSON de respuesta.
-     * @return El precio como Float. -1 si la entrada es vacía o nula.
-     */
-    private fun extractPriceFromJson(input: String?): Float {
-        if (input.isNullOrEmpty()) return -1f
+    companion object {
+        private const val TIMEOUT_MS = 15_000
+        private const val BASE_URL =
+            "https://steamcommunity.com/market/priceoverview/?country=ES&currency=3&appid=730&market_hash_name="
+        private val SUCCESS_CODES = 200..299
 
-        val json = JSONObject(input)
-        val priceString = json.getString("lowest_price")
-            .replace(",", ".")
-            .replace("-", "0")
-            .replace("€", "")
-            .replace("â\u0082¬", "")
-            .replace(" ", "")
-        return priceString.toFloatOrNull() ?: -1f
+        internal fun buildUrl(marketHashName: String): String =
+            BASE_URL + URLEncoder.encode(marketHashName, "UTF-8").replace("+", "%20")
     }
 }

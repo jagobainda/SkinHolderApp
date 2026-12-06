@@ -16,14 +16,15 @@ import dev.jagoba.skinholder.dataservice.repository.ExternalRepository
 import dev.jagoba.skinholder.dataservice.repository.ItemPrecioRepository
 import dev.jagoba.skinholder.dataservice.repository.RegistroRepository
 import dev.jagoba.skinholder.dataservice.repository.UserItemRepository
+import dev.jagoba.skinholder.logic.SteamPriceLogic
 import dev.jagoba.skinholder.models.items.ItemPrecio
 import dev.jagoba.skinholder.models.registros.Registro
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +81,7 @@ class RegistrosViewModel @Inject constructor(
     private val itemPrecioRepository: ItemPrecioRepository,
     private val userItemRepository: UserItemRepository,
     private val externalRepository: ExternalRepository,
+    private val steamPriceLogic: SteamPriceLogic,
     private val authSessionManager: AuthSessionManager,
 ) : BaseViewModel<RegistrosUiState>(RegistrosUiState.Loading) {
 
@@ -282,7 +284,7 @@ class RegistrosViewModel @Inject constructor(
                     val gamerPayLookup = userItem.gamerPayName.orEmpty().ifBlank { userItem.itemName.orEmpty() }
                     val csFloatLookup = userItem.csFloatMarketHashName.orEmpty().ifBlank { userItem.itemName.orEmpty() }
 
-                    val steamInfo = externalRepository.getSteamPriceWithPolling(steamHashName)
+                    val steamInfo = steamPriceLogic.fetchPrice(steamHashName)
                     val gamerPayItem = gamerPayPrices.firstOrNull {
                         it.name.trim().equals(gamerPayLookup.trim(), ignoreCase = true)
                     }
@@ -325,8 +327,6 @@ class RegistrosViewModel @Inject constructor(
                         )
                     }
                     _consultaState.value = ConsultaState.Loading(progreso = progreso, total = total)
-
-                    delay(3000)
                 }
 
                 val registro = Registro(
@@ -359,6 +359,8 @@ class RegistrosViewModel @Inject constructor(
                 _consultaState.value = ConsultaState.Success
                 _events.emit(RegistrosEvent.ConsultaSuccess(registroId))
                 loadRegistros()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (e !is SessionExpiredException) {
                     finishConsultaWithError(e.message ?: "Error inesperado al consultar precios")

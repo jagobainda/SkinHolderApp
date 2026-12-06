@@ -65,7 +65,9 @@ and keep client and contract consistent.
 
 ## Known state
 
-The registros price flow (`ExternalRepository`, `ExternalApiService`,
-`RegistrosViewModel`) still uses External endpoints that were removed from the
-API. It will be replaced by direct Steam calls. Do not fix, remove or migrate
-it opportunistically.
+Registros Steam prices are fetched directly from Steam by
+[SteamPriceLogic](../app/src/main/java/dev/jagoba/skinholder/logic/SteamPriceLogic.kt)
+through
+[SteamPriceApi](../app/src/main/java/dev/jagoba/skinholder/dataservice/api/SteamPriceApi.kt),
+not through SkinHolderAPI, see
+[ADR 0002](decisions/0002-steam-market-requests.md).

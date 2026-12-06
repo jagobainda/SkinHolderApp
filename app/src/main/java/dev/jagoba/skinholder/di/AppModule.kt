@@ -23,6 +23,7 @@ import dev.jagoba.skinholder.dataservice.repository.RegistroRepository
 import dev.jagoba.skinholder.dataservice.repository.UserItemRepository
 import dev.jagoba.skinholder.dataservice.repository.UserSettingsRepository
 import dev.jagoba.skinholder.logic.LoggerService
+import dev.jagoba.skinholder.logic.SteamPriceLogic
 import javax.inject.Singleton
 
 @Module
@@ -31,7 +32,8 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideSteamPriceApi(): SteamPriceApi = SteamPriceApi()
+    fun provideSteamPriceLogic(steamPriceApi: SteamPriceApi): SteamPriceLogic =
+        SteamPriceLogic(steamPriceApi::fetchPrice)
 
     @Provides
     @Singleton
