@@ -12,23 +12,23 @@ class StatsSummaryMappingTest {
             changes = mapOf(
                 "7d" to PortfolioChangeResponse(
                     markets = mapOf(
-                        "steam" to ChangeResponse(absolute = 10.0, percent = 5.5),
-                        "gamerpay" to ChangeResponse(absolute = -2.0, percent = -1.25),
-                        "csfloat" to ChangeResponse(absolute = 0.0, percent = 0.0),
+                        "steam" to ChangeResponse(absolute = "10.0".toBigDecimal(), percent = 5.5),
+                        "buff" to ChangeResponse(absolute = "-2.0".toBigDecimal(), percent = -1.25),
+                        "csfloat" to ChangeResponse(absolute = "0.0".toBigDecimal(), percent = 0.0),
                     ),
                 ),
                 "30d" to PortfolioChangeResponse(
                     markets = mapOf(
-                        "steam" to ChangeResponse(absolute = 20.0, percent = 12.0),
-                        "gamerpay" to ChangeResponse(absolute = 5.0, percent = 3.0),
-                        "csfloat" to ChangeResponse(absolute = -8.0, percent = -4.5),
+                        "steam" to ChangeResponse(absolute = "20.0".toBigDecimal(), percent = 12.0),
+                        "buff" to ChangeResponse(absolute = "5.0".toBigDecimal(), percent = 3.0),
+                        "csfloat" to ChangeResponse(absolute = "-8.0".toBigDecimal(), percent = -4.5),
                     ),
                 ),
                 "1y" to PortfolioChangeResponse(
                     markets = mapOf(
-                        "steam" to ChangeResponse(absolute = 100.0, percent = 50.0),
-                        "gamerpay" to ChangeResponse(absolute = -10.0, percent = -10.0),
-                        "csfloat" to ChangeResponse(absolute = 40.0, percent = 25.0),
+                        "steam" to ChangeResponse(absolute = "100.0".toBigDecimal(), percent = 50.0),
+                        "buff" to ChangeResponse(absolute = "-10.0".toBigDecimal(), percent = -10.0),
+                        "csfloat" to ChangeResponse(absolute = "40.0".toBigDecimal(), percent = 25.0),
                     ),
                 ),
             ),
@@ -39,9 +39,9 @@ class StatsSummaryMappingTest {
         assertEquals(5.5, stats.weeklyVariancePercentSteam, 0.0001)
         assertEquals(12.0, stats.monthlyVariancePercentSteam, 0.0001)
         assertEquals(50.0, stats.yearlyVariancePercentSteam, 0.0001)
-        assertEquals(-1.25, stats.weeklyVariancePercentGamerPay, 0.0001)
-        assertEquals(3.0, stats.monthlyVariancePercentGamerPay, 0.0001)
-        assertEquals(-10.0, stats.yearlyVariancePercentGamerPay, 0.0001)
+        assertEquals(-1.25, stats.weeklyVariancePercentBuff, 0.0001)
+        assertEquals(3.0, stats.monthlyVariancePercentBuff, 0.0001)
+        assertEquals(-10.0, stats.yearlyVariancePercentBuff, 0.0001)
         assertEquals(0.0, stats.weeklyVariancePercentCSFloat, 0.0001)
         assertEquals(-4.5, stats.monthlyVariancePercentCSFloat, 0.0001)
         assertEquals(25.0, stats.yearlyVariancePercentCSFloat, 0.0001)
@@ -53,8 +53,8 @@ class StatsSummaryMappingTest {
             changes = mapOf(
                 "7d" to PortfolioChangeResponse(
                     markets = mapOf(
-                        "steam" to ChangeResponse(absolute = 10.0, percent = null),
-                        "gamerpay" to null,
+                        "steam" to ChangeResponse(absolute = "10.0".toBigDecimal(), percent = null),
+                        "buff" to null,
                     ),
                 ),
                 "30d" to null,
@@ -64,7 +64,7 @@ class StatsSummaryMappingTest {
         val stats = summary.toVarianceStats()
 
         assertEquals(VarianceStats.NA_VALUE, stats.weeklyVariancePercentSteam, 0.0001)
-        assertEquals(VarianceStats.NA_VALUE, stats.weeklyVariancePercentGamerPay, 0.0001)
+        assertEquals(VarianceStats.NA_VALUE, stats.weeklyVariancePercentBuff, 0.0001)
         assertEquals(VarianceStats.NA_VALUE, stats.weeklyVariancePercentCSFloat, 0.0001)
         assertEquals(VarianceStats.NA_VALUE, stats.monthlyVariancePercentSteam, 0.0001)
         assertEquals(VarianceStats.NA_VALUE, stats.yearlyVariancePercentSteam, 0.0001)
@@ -95,7 +95,7 @@ class StatsSummaryMappingTest {
                   "baseline": { "registroId": 41, "date": "2026-11-24T11:30:00+01:00" },
                   "markets": {
                     "steam": { "absolute": 42.5, "percent": 2.42 },
-                    "gamerpay": null,
+                    "buff": null,
                     "csfloat": { "absolute": -15.0, "percent": -1.15 }
                   }
                 },
@@ -103,7 +103,7 @@ class StatsSummaryMappingTest {
                   "baseline": { "registroId": 28, "date": "2026-11-01T11:30:00+01:00" },
                   "markets": {
                     "steam": { "absolute": 120.0, "percent": 7.14 },
-                    "gamerpay": { "absolute": 0.0, "percent": null },
+                    "buff": { "absolute": null, "percent": null },
                     "csfloat": { "absolute": 80.0, "percent": 6.25 }
                   }
                 },
@@ -112,7 +112,7 @@ class StatsSummaryMappingTest {
                   "baseline": { "registroId": 5, "date": "2025-12-01T11:30:00+01:00" },
                   "markets": {
                     "steam": { "absolute": 450.0, "percent": 33.33 },
-                    "gamerpay": { "absolute": -50.0, "percent": -5.0 },
+                    "buff": { "absolute": -50.0, "percent": -5.0 },
                     "csfloat": { "absolute": 300.0, "percent": 28.57 }
                   }
                 }
@@ -124,13 +124,13 @@ class StatsSummaryMappingTest {
         val stats = parsed.toVarianceStats()
 
         assertEquals(2.42, stats.weeklyVariancePercentSteam, 0.0001)
-        assertEquals(VarianceStats.NA_VALUE, stats.weeklyVariancePercentGamerPay, 0.0001)
+        assertEquals(VarianceStats.NA_VALUE, stats.weeklyVariancePercentBuff, 0.0001)
         assertEquals(-1.15, stats.weeklyVariancePercentCSFloat, 0.0001)
         assertEquals(7.14, stats.monthlyVariancePercentSteam, 0.0001)
-        assertEquals(VarianceStats.NA_VALUE, stats.monthlyVariancePercentGamerPay, 0.0001)
+        assertEquals(VarianceStats.NA_VALUE, stats.monthlyVariancePercentBuff, 0.0001)
         assertEquals(6.25, stats.monthlyVariancePercentCSFloat, 0.0001)
         assertEquals(33.33, stats.yearlyVariancePercentSteam, 0.0001)
-        assertEquals(-5.0, stats.yearlyVariancePercentGamerPay, 0.0001)
+        assertEquals(-5.0, stats.yearlyVariancePercentBuff, 0.0001)
         assertEquals(28.57, stats.yearlyVariancePercentCSFloat, 0.0001)
     }
 }

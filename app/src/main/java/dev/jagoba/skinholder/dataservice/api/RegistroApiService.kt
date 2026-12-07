@@ -1,24 +1,28 @@
 package dev.jagoba.skinholder.dataservice.api
 
+import dev.jagoba.skinholder.models.registros.CreateRegistroRequest
 import dev.jagoba.skinholder.models.registros.Registro
+import dev.jagoba.skinholder.models.registros.RegistroPrice
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
-import retrofit2.http.Query
+import retrofit2.http.Path
 
 interface RegistroApiService {
-
-    @GET("Registros/GetLastRegistro")
-    suspend fun getLastRegistro(): Response<Registro>
-
     @GET("Registros")
-    suspend fun getRegistros(): Response<List<Registro>>
+    suspend fun getRegistros(): List<Registro>
+
+    @GET("Registros/last")
+    suspend fun getLatestRegistro(): Response<Registro>
 
     @POST("Registros")
-    suspend fun createRegistro(@Body registro: Registro): Response<Long>
+    suspend fun createRegistro(@Body request: CreateRegistroRequest): Registro
 
-    @DELETE("Registros")
-    suspend fun deleteRegistro(@Query("registroId") registroId: Long): Response<Unit>
+    @GET("Registros/{id}/precios")
+    suspend fun getRegistroPrices(@Path("id") id: Long): List<RegistroPrice>
+
+    @DELETE("Registros/{id}")
+    suspend fun deleteRegistro(@Path("id") id: Long)
 }

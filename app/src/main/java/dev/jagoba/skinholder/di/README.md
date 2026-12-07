@@ -1,6 +1,9 @@
 # di/
 
-Módulos de inyección de dependencias (Hilt/Dagger).
+Módulos de inyección de dependencias de Hilt.
 
-- `AppModule`: provee las dependencias principales de la app (repositorios, APIs).
-- Cada módulo nuevo debe anotarse con `@Module` + `@InstallIn` indicando el componente de Hilt correspondiente.
+- `AppModule` vincula repositorios y servicios de lógica. El catálogo usa
+  el ciclo de vida de la sesión autenticada.
+- `NetworkModule` configura Retrofit y OkHttp para SkinHolderAPI. El conversor
+  Gson de negocio incluye `null` en los cuerpos JSON. Los clientes públicos
+  de los mercados mantienen sus propios transportes.

@@ -1,19 +1,16 @@
 package dev.jagoba.skinholder.logic
 
 import android.util.Log
-import dev.jagoba.skinholder.core.AuthSessionManager
 import dev.jagoba.skinholder.dataservice.repository.LogRepository
 import dev.jagoba.skinholder.models.Logger
 import dev.jagoba.skinholder.models.enums.ELogPlace
 import dev.jagoba.skinholder.models.enums.ELogType
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 
 @Singleton
-class LoggerService @Inject constructor(
-    private val logRepository: LogRepository,
-    private val authSessionManager: AuthSessionManager,
-) {
+class LoggerService @Inject constructor(private val logRepository: LogRepository) {
 
     companion object {
         private const val TAG = "SkinHolder"
@@ -31,9 +28,10 @@ class LoggerService @Inject constructor(
                 logDescription = message,
                 logTypeId = logType.value,
                 logPlaceId = ELogPlace.Mobile.value,
-                userId = authSessionManager.getUserId(),
             )
-            logRepository.addLog(logger)
+            logRepository.addLog(logger).getOrThrow()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             Log.e(TAG, "Error en el reporte de errores")
         }

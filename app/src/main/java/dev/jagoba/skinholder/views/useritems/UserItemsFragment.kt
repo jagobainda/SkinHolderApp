@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jagoba.skinholder.R
@@ -91,45 +92,53 @@ class UserItemsFragment :
     private fun observeState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.filteredItems.collect { state ->
-                    binding.swipeRefresh.isRefreshing = false
-                    when (state) {
-                        is UserItemsUiState.Loading -> {
-                            binding.skeletonLoading.isVisible = true
-                            binding.recyclerUserItems.isVisible = false
-                            binding.layoutEmpty.isVisible = false
-                        }
+                launch {
+                    viewModel.filteredItems.collect { state ->
+                        binding.swipeRefresh.isRefreshing = false
+                        when (state) {
+                            is UserItemsUiState.Loading -> {
+                                binding.skeletonLoading.isVisible = true
+                                binding.recyclerUserItems.isVisible = false
+                                binding.layoutEmpty.isVisible = false
+                            }
 
-                        is UserItemsUiState.Success -> {
-                            binding.skeletonLoading.isVisible = false
-                            binding.recyclerUserItems.isVisible = true
-                            binding.layoutEmpty.isVisible = false
-                            adapter.submitList(state.items)
-                        }
+                            is UserItemsUiState.Success -> {
+                                binding.skeletonLoading.isVisible = false
+                                binding.recyclerUserItems.isVisible = true
+                                binding.layoutEmpty.isVisible = false
+                                adapter.submitList(state.items)
+                            }
 
-                        is UserItemsUiState.Empty -> {
-                            binding.skeletonLoading.isVisible = false
-                            binding.recyclerUserItems.isVisible = false
-                            binding.layoutEmpty.isVisible = true
-                        }
+                            is UserItemsUiState.Empty -> {
+                                binding.skeletonLoading.isVisible = false
+                                binding.recyclerUserItems.isVisible = false
+                                binding.layoutEmpty.isVisible = true
+                            }
 
-                        is UserItemsUiState.Error -> {
-                            binding.skeletonLoading.isVisible = false
-                            binding.recyclerUserItems.isVisible = false
-                            binding.layoutEmpty.isVisible = false
-                            Snackbar.make(
-                                binding.root,
-                                state.message,
-                                Snackbar.LENGTH_LONG,
-                            ).setAnchorView(binding.fabAddItem).show()
+                            is UserItemsUiState.Error -> {
+                                binding.skeletonLoading.isVisible = false
+                                binding.recyclerUserItems.isVisible = false
+                                binding.layoutEmpty.isVisible = false
+                                Snackbar.make(
+                                    binding.root,
+                                    getString(R.string.user_items_error),
+                                    Snackbar.LENGTH_LONG,
+                                ).setAnchorView(binding.fabAddItem).show()
+                            }
                         }
+                    }
+                }
+                launch {
+                    viewModel.messages.collect { message ->
+                        Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG)
+                            .setAnchorView(binding.fabAddItem)
+                            .show()
                     }
                 }
             }
         }
     }
 
-    // UserItemActions implementation
     override fun onIncrement(userItemId: Long) {
         viewModel.incrementCantidad(userItemId)
     }
@@ -142,7 +151,23 @@ class UserItemsFragment :
         viewModel.saveItem(userItemId)
     }
 
+    override fun onDelete(userItemId: Long) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.user_items_delete_confirm_title)
+            .setMessage(R.string.user_items_delete_confirm_message)
+            .setNegativeButton(R.string.dialog_cancel, null)
+            .setPositiveButton(R.string.dialog_delete) { _, _ -> viewModel.deleteItem(userItemId) }
+            .show()
+    }
+
+    override fun purchasePriceText(model: UserItemUiModel): String = viewModel.purchasePriceText(model)
+
+    override fun onPurchasePriceEdited(userItemId: Long, value: String) {
+        viewModel.editPurchasePrice(userItemId, value)
+    }
+
     override fun onDestroyView() {
+        binding.recyclerUserItems.adapter = null
         super.onDestroyView()
         _binding = null
     }

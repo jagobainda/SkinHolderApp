@@ -7,8 +7,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import dev.jagoba.skinholder.databinding.ItemRegistroBinding
 import dev.jagoba.skinholder.models.registros.Registro
-import java.text.SimpleDateFormat
-import java.util.Locale
+import dev.jagoba.skinholder.views.priceText
 
 interface RegistroActions {
     fun onViewDetail(registroId: Long)
@@ -17,9 +16,6 @@ interface RegistroActions {
 
 class RegistrosAdapter(private val actions: RegistroActions) :
     PagingDataAdapter<Registro, RegistrosAdapter.ViewHolder>(RegistroDiffCallback()) {
-
-    private val inputFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault())
-    private val displayFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemRegistroBinding.inflate(
@@ -37,10 +33,10 @@ class RegistrosAdapter(private val actions: RegistroActions) :
     inner class ViewHolder(private val binding: ItemRegistroBinding) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(registro: Registro) {
-            binding.textFecha.text = formatDate(registro.fechaHora)
-            binding.textTotalSteam.text = formatPrice(registro.totalSteam)
-            binding.textTotalGamerpay.text = formatPrice(registro.totalGamerPay)
-            binding.textTotalCsfloat.text = formatPrice(registro.totalCsFloat)
+            binding.textFecha.text = formatRegistroDate(registro.fechaHora)
+            binding.textTotalSteam.text = itemView.context.priceText(registro.totalSteam)
+            binding.textTotalCsfloat.text = itemView.context.priceText(registro.totalCsFloat)
+            binding.textTotalBuff.text = itemView.context.priceText(registro.totalBuff)
 
             binding.btnViewDetail.setOnClickListener {
                 actions.onViewDetail(registro.registroId)
@@ -49,15 +45,6 @@ class RegistrosAdapter(private val actions: RegistroActions) :
                 actions.onDelete(registro.registroId)
             }
         }
-
-        private fun formatDate(dateStr: String): String = try {
-            val date = inputFormat.parse(dateStr)
-            date?.let { displayFormat.format(it) } ?: dateStr
-        } catch (_: Exception) {
-            dateStr
-        }
-
-        private fun formatPrice(price: Double): String = String.format(Locale.getDefault(), "%.2f €", price)
     }
 
     class RegistroDiffCallback : DiffUtil.ItemCallback<Registro>() {

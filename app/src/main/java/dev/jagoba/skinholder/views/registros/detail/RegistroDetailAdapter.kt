@@ -5,11 +5,13 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import dev.jagoba.skinholder.R
 import dev.jagoba.skinholder.databinding.ItemRegistroDetailBinding
-import java.util.Locale
+import dev.jagoba.skinholder.models.registros.RegistroPrice
+import dev.jagoba.skinholder.views.priceText
 
 class RegistroDetailAdapter :
-    ListAdapter<ItemDetalleUiModel, RegistroDetailAdapter.ViewHolder>(
+    ListAdapter<RegistroPrice, RegistroDetailAdapter.ViewHolder>(
         ItemDetalleDiffCallback(),
     ) {
 
@@ -28,22 +30,23 @@ class RegistroDetailAdapter :
 
     class ViewHolder(private val binding: ItemRegistroDetailBinding) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(model: ItemDetalleUiModel) {
-            binding.textItemName.text = model.itemName
+        fun bind(model: RegistroPrice) {
+            binding.textItemName.text = model.marketHashName
             binding.textCantidad.text = model.cantidad.toString()
-            binding.textPrecioSteam.text = formatPrice(model.precioSteam)
-            binding.textPrecioGamerpay.text = formatPrice(model.precioGamerPay)
-            binding.textPrecioCsfloat.text = formatPrice(model.precioCsFloat)
+            binding.textPrecioSteam.text = itemView.context.priceText(model.precioSteam)
+            binding.textPrecioCsfloat.text = itemView.context.priceText(model.precioCsFloat)
+            binding.textPrecioBuff.text = itemView.context.priceText(model.precioBuff)
+            binding.textPurchasePrice.text = itemView.context.getString(
+                R.string.registro_detail_purchase_price,
+                itemView.context.priceText(model.precioMedioCompra),
+            )
         }
-
-        private fun formatPrice(price: Double): String = String.format(Locale.getDefault(), "%.2f €", price)
     }
 
-    class ItemDetalleDiffCallback : DiffUtil.ItemCallback<ItemDetalleUiModel>() {
-        override fun areItemsTheSame(oldItem: ItemDetalleUiModel, newItem: ItemDetalleUiModel): Boolean =
-            oldItem.userItemId == newItem.userItemId
+    class ItemDetalleDiffCallback : DiffUtil.ItemCallback<RegistroPrice>() {
+        override fun areItemsTheSame(oldItem: RegistroPrice, newItem: RegistroPrice): Boolean =
+            oldItem.itemId == newItem.itemId
 
-        override fun areContentsTheSame(oldItem: ItemDetalleUiModel, newItem: ItemDetalleUiModel): Boolean =
-            oldItem == newItem
+        override fun areContentsTheSame(oldItem: RegistroPrice, newItem: RegistroPrice): Boolean = oldItem == newItem
     }
 }

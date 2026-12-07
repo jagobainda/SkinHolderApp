@@ -20,6 +20,15 @@ class SteamPriceApiTest {
     }
 
     @Test
+    fun encodesEachSpaceOnceAndKeepsDoubleSpaces() {
+        assertEquals("Chroma%20Case", assertSingleMarketHashName("Chroma Case"))
+        assertEquals(
+            "Sticker%20%7C%20Ninjas%20in%20Pyjamas%20%20%7C%20Katowice%202015",
+            assertSingleMarketHashName("Sticker | Ninjas in Pyjamas  | Katowice 2015"),
+        )
+    }
+
+    @Test
     fun specialCharactersStayInsideTheSingleMarketHashNameParameter() {
         val names = listOf(
             "★ Karambit | Doppler (Factory New)",

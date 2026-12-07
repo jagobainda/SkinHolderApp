@@ -1,7 +1,12 @@
 package dev.jagoba.skinholder.dataservice.api
 
+import dev.jagoba.skinholder.dataservice.MarketFeedLimitException
+import dev.jagoba.skinholder.dataservice.MarketPrices
 import java.io.StringReader
+import java.math.BigDecimal
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -21,11 +26,11 @@ class CSFloatApiTest {
             """,
         )
 
-        assertEquals(
+        assertPrices(
             mapOf(
-                "AK-47 | Redline (Field-Tested)" to 18.85,
-                "★ Karambit | Doppler (Factory New)" to 1138.25,
-                "Kilowatt Case" to 0.06,
+                "AK-47 | Redline (Field-Tested)" to "18.85",
+                "★ Karambit | Doppler (Factory New)" to "1138.25",
+                "Kilowatt Case" to "0.06",
             ),
             prices,
         )
@@ -33,7 +38,7 @@ class CSFloatApiTest {
 
     @Test
     fun parsesEmptyPriceList() {
-        assertEquals(emptyMap<String, Double>(), parse("[]"))
+        assertEquals(0, parse("[]").size)
     }
 
     @Test
@@ -77,7 +82,7 @@ class CSFloatApiTest {
             """,
         )
 
-        assertEquals(mapOf("Kilowatt Case" to 0.06), prices)
+        assertPrices(mapOf("Kilowatt Case" to "0.06"), prices)
     }
 
     @Test
@@ -101,7 +106,7 @@ class CSFloatApiTest {
             """,
         )
 
-        assertEquals(mapOf("Decimal" to 18.85, "Kilowatt Case" to 0.06), prices)
+        assertPrices(mapOf("Decimal" to "18.85", "Kilowatt Case" to "0.06"), prices)
     }
 
     @Test
@@ -110,7 +115,7 @@ class CSFloatApiTest {
             """[null, 42, "AK", true, ["AK", 2039], {"market_hash_name":"Kilowatt Case","min_price":6}]""",
         )
 
-        assertEquals(mapOf("Kilowatt Case" to 0.06), prices)
+        assertPrices(mapOf("Kilowatt Case" to "0.06"), prices)
     }
 
     @Test
@@ -119,25 +124,29 @@ class CSFloatApiTest {
             StringReader(
                 """[{"market_hash_name":"Overflow","min_price":1e308},{"market_hash_name":"Kilowatt Case","min_price":6}]""",
             ),
-            10.0,
+            BigDecimal.TEN,
         )
 
-        assertEquals(mapOf("Kilowatt Case" to 0.6), prices)
+        assertPrices(mapOf("Kilowatt Case" to "0.60"), prices)
     }
 
     @Test
-    fun firstEntryWinsAmongNamesThatDifferOnlyInSpacesOrCase() {
+    fun exactCaseVariantsRemainSeparateAndOnlyExactDuplicatesUseFirstPrice() {
         val prices = parse(
             """
             [
               {"market_hash_name":"AK-47 | Redline (Field-Tested)","min_price":2039},
               {"market_hash_name":"  ak-47 | redline (field-tested) ","min_price":1},
-              {"market_hash_name":"AK-47 | REDLINE (FIELD-TESTED)","min_price":999999}
+              {"market_hash_name":"  AK-47 | Redline (Field-Tested) ","min_price":999999}
             ]
             """,
         )
 
-        assertEquals(mapOf("AK-47 | Redline (Field-Tested)" to 18.85), prices)
+        assertPrices(
+            mapOf("AK-47 | Redline (Field-Tested)" to "18.85", "ak-47 | redline (field-tested)" to "0.01"),
+            prices,
+        )
+        assertNull(prices["AK-47 | REDLINE (FIELD-TESTED)"])
     }
 
     @Test
@@ -148,12 +157,12 @@ class CSFloatApiTest {
               {"market_hash_name":"AK-47 | Redline (Field-Tested)","min_price":0},
               {"market_hash_name":"ak-47 | redline (field-tested)","min_price":"2039"},
               {"market_hash_name":" AK-47 | REDLINE (FIELD-TESTED) ","min_price":2039},
-              {"market_hash_name":"AK-47 | Redline (Field-Tested)","min_price":999999}
+              {"market_hash_name":"AK-47 | REDLINE (FIELD-TESTED)","min_price":999999}
             ]
             """,
         )
 
-        assertEquals(mapOf("AK-47 | REDLINE (FIELD-TESTED)" to 18.85), prices)
+        assertPrices(mapOf("AK-47 | REDLINE (FIELD-TESTED)" to "18.85"), prices)
     }
 
     @Test
@@ -186,20 +195,13 @@ class CSFloatApiTest {
             "ak-47 | redline (field-tested)",
             "AK-47 | REDLINE (FIELD-TESTED)",
         ).forEach { lookup ->
-            assertEquals(18.85, prices.getValue(lookup.trim()), 0.0)
+            assertEquals(BigDecimal("18.85"), prices[lookup])
         }
-        assertEquals(4621.57, prices.getValue(" stattrak™ m4a4 | howl (minimal wear)".trim()), 0.0)
-        assertEquals(1138.25, prices.getValue("  ★ KARAMBIT | Doppler (Factory New)".trim()), 0.0)
+        assertEquals(BigDecimal("4621.57"), prices[" stattrak™ m4a4 | howl (minimal wear)"])
+        assertEquals(BigDecimal("1138.25"), prices["  ★ KARAMBIT | Doppler (Factory New)"])
         assertNull(prices["StatTrak M4A4 | Howl (Minimal Wear)"])
         assertNull(prices["Karambit | Doppler (Factory New)"])
-        assertEquals(
-            setOf(
-                "AK-47 | Redline (Field-Tested)",
-                "StatTrak™ M4A4 | Howl (Minimal Wear)",
-                "★ Karambit | Doppler (Factory New)",
-            ),
-            prices.keys,
-        )
+        assertEquals(3, prices.size)
     }
 
     @Test
@@ -208,7 +210,7 @@ class CSFloatApiTest {
             StringReader("""{"data":{"eur":0.924313,"usd":1,"gbp":0.79}}"""),
         )
 
-        assertEquals(0.924313, rate ?: 0.0, 0.0)
+        assertEquals(EUR, rate)
     }
 
     @Test
@@ -243,16 +245,16 @@ class CSFloatApiTest {
 
     @Test
     fun convertsCentsToEurRoundedToTwoDecimals() {
-        assertEquals(18.85, CSFloatApi.toEur(2039.0, EUR), 0.0)
-        assertEquals(1138.25, CSFloatApi.toEur(123146.0, EUR), 0.0)
-        assertEquals(0.06, CSFloatApi.toEur(6.0, EUR), 0.0)
-        assertEquals(0.01, CSFloatApi.toEur(1.0, EUR), 0.0)
+        assertEquals(BigDecimal("18.85"), CSFloatApi.toEur(BigDecimal("2039"), EUR))
+        assertEquals(BigDecimal("1138.25"), CSFloatApi.toEur(BigDecimal("123146"), EUR))
+        assertEquals(BigDecimal("0.06"), CSFloatApi.toEur(BigDecimal("6"), EUR))
+        assertEquals(BigDecimal("0.01"), CSFloatApi.toEur(BigDecimal("1"), EUR))
     }
 
     @Test
     fun exactHalfCentRoundsToEven() {
-        assertEquals(17.82, CSFloatApi.toEur(2036.0, 0.875), 0.0)
-        assertEquals(17.74, CSFloatApi.toEur(2028.0, 0.875), 0.0)
+        assertEquals(BigDecimal("17.82"), CSFloatApi.toEur(BigDecimal("2036"), BigDecimal("0.875")))
+        assertEquals(BigDecimal("17.74"), CSFloatApi.toEur(BigDecimal("2028"), BigDecimal("0.875")))
     }
 
     @Test
@@ -267,14 +269,136 @@ class CSFloatApiTest {
         val elapsedMs = (System.nanoTime() - start) / 1_000_000
 
         assertEquals(count, prices.size)
-        assertEquals(CSFloatApi.toEur(2039.0, EUR), prices.getValue("Item 2038 (Field-Tested)"), 0.0)
+        assertEquals(BigDecimal("18.85"), prices["Item 2038 (Field-Tested)"])
         assertTrue("Parsing took $elapsedMs ms", elapsedMs < 5_000)
     }
 
-    private fun parse(body: String): Map<String, Double> =
-        CSFloatApi.parsePriceList(StringReader(body.trimIndent()), EUR)
+    @Test
+    fun duplicateInternalFieldsUseTheLastValueInPriceListAndExchangeRates() {
+        val prices = parse(
+            """
+            [
+              {"market_hash_name":"SecondPriceNull","min_price":2039,"min_price":null},
+              {"market_hash_name":"SecondPriceString","min_price":2039,"min_price":"2039"},
+              {"market_hash_name":"SecondPriceArray","min_price":2039,"min_price":[2039]},
+              {"market_hash_name":"SecondPriceZero","min_price":2039,"min_price":0},
+              {"market_hash_name":"SecondPriceValid","min_price":2039,"min_price":500},
+              {"market_hash_name":"SecondNameNull","market_hash_name":null,"min_price":2039},
+              {"market_hash_name":"SecondNameNumber","market_hash_name":42,"min_price":2039},
+              {"market_hash_name":"ValidThenInvalid","min_price":2039},
+              {"market_hash_name":"ValidThenInvalid","min_price":null}
+            ]
+            """,
+        )
+
+        assertPrices(mapOf("SecondPriceValid" to "4.62", "ValidThenInvalid" to "18.85"), prices)
+
+        listOf(
+            """{"data":{"eur":0.92,"eur":null}}""",
+            """{"data":{"eur":0.92,"eur":"0.92"}}""",
+            """{"data":{"eur":0.92,"eur":[0.92]}}""",
+            """{"data":{"eur":0.92,"eur":0}}""",
+            """{"data":{"eur":0.92},"data":null}""",
+            """{"data":{"eur":0.92},"data":{"usd":1}}""",
+            """{"data":{"eur":0.92},"data":"bad"}""",
+        ).forEach { body ->
+            assertNull(body, CSFloatApi.parseEurRate(StringReader(body)))
+        }
+
+        assertEquals(
+            BigDecimal("0.95"),
+            CSFloatApi.parseEurRate(StringReader("""{"data":{"eur":null,"eur":0.95}}""")),
+        )
+        assertEquals(
+            BigDecimal("0.95"),
+            CSFloatApi.parseEurRate(StringReader("""{"data":null,"data":{"eur":0.95}}""")),
+        )
+    }
+
+    @Test
+    fun enforcesRetainedEntryLimitAndDecompressedByteLimitWithSanitizedLogs() = runBlocking {
+        val exact = """
+            [
+              {"market_hash_name":"A","min_price":100},
+              {"market_hash_name":"Invalid","min_price":0},
+              {"market_hash_name":"A","min_price":200},
+              {"market_hash_name":"B","min_price":300}
+            ]
+        """.trimIndent()
+        assertEquals(2, CSFloatApi.parsePriceList(StringReader(exact), EUR, maxEntries = 2).size)
+
+        val overEntries = """
+            [
+              {"market_hash_name":"A","min_price":100},
+              {"market_hash_name":"B","min_price":200},
+              {"market_hash_name":"C","min_price":300}
+            ]
+        """.trimIndent()
+        assertThrows(MarketFeedLimitException::class.java) {
+            CSFloatApi.parsePriceList(StringReader(overEntries), EUR, maxEntries = 2)
+        }
+
+        LocalHttpServer { request, output ->
+            when (request.path) {
+                "/rates-over" -> LocalHttpServer.writeGzipResponse(
+                    output,
+                    "200 OK",
+                    """{"data":{"eur":0.92,"pad":"${"x".repeat(256)}"}}""".toByteArray(Charsets.UTF_8),
+                )
+
+                "/prices-over" -> LocalHttpServer.writeGzipResponse(
+                    output,
+                    "200 OK",
+                    """[{"market_hash_name":"${"x".repeat(256)}","min_price":100}]""".toByteArray(Charsets.UTF_8),
+                )
+
+                "/prices-502" -> LocalHttpServer.writeResponse(
+                    output,
+                    "502 UpstreamGatewayMarker",
+                    "SECRET_GATEWAY_BODY".toByteArray(Charsets.UTF_8),
+                )
+
+                else -> LocalHttpServer.writeResponse(output, "404 Not Found")
+            }
+        }.use { server ->
+            val warnings = mutableListOf<String>()
+            val limitedApi = CSFloatApi(
+                feed = MarketFeedClient(marketClientBuilder().build(), maxDecompressedBytes = 64L),
+                warn = warnings::add,
+                priceListUrl = server.url("/prices-over"),
+                exchangeRatesUrl = server.url("/rates-over"),
+            )
+            assertNull(limitedApi.fetchEurRate())
+            assertEquals(0, limitedApi.fetchPrices(EUR).size)
+            assertEquals(
+                listOf(
+                    "CSFloat EUR exchange rate unavailable (category=json, http=none)",
+                    "CSFloat price list unavailable (category=json, http=none)",
+                ),
+                warnings,
+            )
+
+            val httpWarnings = mutableListOf<String>()
+            val httpApi = CSFloatApi(
+                feed = MarketFeedClient(marketClientBuilder().build()),
+                warn = httpWarnings::add,
+                priceListUrl = server.url("/prices-502"),
+            )
+            assertEquals(0, httpApi.fetchPrices(EUR).size)
+            assertEquals("CSFloat price list unavailable (category=http, http=502)", httpWarnings.single())
+            assertFalse(httpWarnings.single().contains("UpstreamGatewayMarker"))
+            assertFalse(httpWarnings.single().contains("SECRET_GATEWAY_BODY"))
+        }
+    }
+
+    private fun parse(body: String): MarketPrices = CSFloatApi.parsePriceList(StringReader(body.trimIndent()), EUR)
+
+    private fun assertPrices(expected: Map<String, String>, prices: MarketPrices) {
+        assertEquals(expected.size, prices.size)
+        expected.forEach { (name, amount) -> assertEquals(name, BigDecimal(amount), prices[name]) }
+    }
 
     private companion object {
-        const val EUR = 0.924313
+        val EUR = BigDecimal("0.924313")
     }
 }

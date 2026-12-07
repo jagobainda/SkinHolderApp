@@ -7,7 +7,6 @@
     <string name="welcome_greeting">Hola, %1$s</string>
     <string name="session_expired">Sesión expirada. Inicia sesión de nuevo.</string>
 
-    <!-- Login -->
     <string name="login_username_label">Usuario</string>
     <string name="login_password_label">Contraseña</string>
     <string name="login_button">INICIAR SESIÓN</string>
@@ -16,14 +15,12 @@
     <string name="register_private_message">De momento el registro de nuevos usuarios es privado. El correo para solicitar un usuario es skinholder@jagoba.dev</string>
     <string name="register_email_copied">Email copiado al portapapeles</string>
 
-    <!-- UserItems -->
     <string name="user_items_empty">No tienes items en tu inventario</string>
     <string name="user_items_error">Error al cargar los items</string>
     <string name="user_items_search_hint">Buscar items…</string>
     <string name="user_items_save_success">Item actualizado correctamente</string>
     <string name="user_items_save_error">Error al actualizar el item</string>
 
-    <!-- Add UserItem -->
     <string name="add_item_title">NUEVO ITEM</string>
     <string name="add_item_search_hint">Buscar items…</string>
     <string name="add_item_quantity_hint">Cantidad</string>
@@ -33,11 +30,10 @@
     <string name="add_item_error_no_items">No hay items disponibles en el catálogo.</string>
     <string name="add_item_error_select">Selecciona un item de la lista.</string>
     <string name="add_item_error_already_owned">Ya tienes stock de este item.</string>
-    <string name="add_item_error_invalid_qty">Introduce una cantidad válida.</string>
+    <string name="add_item_error_invalid_qty">Introduce una cantidad de 1 a 1.000.000.</string>
     <string name="add_item_error_add">Error al agregar el item.</string>
     <string name="add_item_success">Item añadido correctamente</string>
 
-    <!-- Registros -->
     <string name="title_registros">Registros</string>
     <string name="registros_empty">No hay registros disponibles</string>
     <string name="registros_error">Error al cargar los registros</string>
@@ -48,10 +44,7 @@
     <string name="registros_filter_date">Filtrar por fecha</string>
     <string name="registros_filter_clear">Limpiar filtro</string>
     <string name="registros_sort_fecha">Fecha</string>
-    <string name="registros_sort_steam">Steam</string>
-    <string name="registros_sort_gamerpay">GamerPay</string>
-    <string name="registros_sort_csfloat">CSFloat</string>
-    <string name="registros_price_format">%.2f €</string>
+    <string name="price_eur">%.2f €</string>
     <string name="registros_date_range_format" formatted="false">%s — %s</string>
     <string name="registros_consultar">Consultar</string>
     <string name="registros_consultando_progreso">Consultando %1$d/%2$d ítems…</string>
@@ -59,19 +52,14 @@
     <string name="registros_consulta_success">Registro creado correctamente</string>
     <string name="registros_empty_action">Pulsa "Consultar" para crear tu primer registro</string>
 
-    <!-- Registro Detail -->
     <string name="registro_detail_title">Detalle del registro</string>
     <string name="registro_detail_empty">No hay detalles para este registro</string>
     <string name="registro_detail_fecha">Fecha de consulta</string>
     <string name="registro_detail_sort_name">Artículo</string>
     <string name="registro_detail_sort_cantidad">Cantidad</string>
-    <string name="registro_detail_sort_steam">Steam</string>
-    <string name="registro_detail_sort_gamerpay">GamerPay</string>
-    <string name="registro_detail_sort_csfloat">CSFloat</string>
     <string name="dialog_cancel">Cancelar</string>
     <string name="dialog_delete">Eliminar</string>
 
-    <!-- Settings -->
     <string name="title_settings">Ajustes</string>
     <string name="settings_account_info">Información de cuenta</string>
     <string name="settings_username">Nombre de usuario</string>
@@ -92,15 +80,12 @@
     <string name="settings_delete_confirm_message">¿Estás seguro de que quieres eliminar tu cuenta? Esta acción no se puede deshacer.</string>
     <string name="settings_password_empty">Introduce tu contraseña para confirmar.</string>
 
-    <!-- Dashboard / Home -->
     <string name="dashboard_error_title">No se pudo cargar el dashboard</string>
     <string name="dashboard_retry">Reintentar</string>
     <string name="dashboard_na">N/A</string>
     <string name="dashboard_value_ms">%1$dms</string>
     <string name="dashboard_value_hours">%1$dh</string>
-    <string name="dashboard_value_eur">%.2f €</string>
 
-    <!-- Connection card -->
     <string name="dashboard_connection_title">Conexión</string>
     <string name="dashboard_connection_status">Estado</string>
     <string name="dashboard_connection_active">Activo</string>
@@ -108,14 +93,11 @@
     <string name="dashboard_connection_ping">Ping</string>
     <string name="dashboard_connection_uptime">Uptime</string>
 
-    <!-- Last registry card -->
     <string name="dashboard_last_registry_title">Último Registro</string>
     <string name="dashboard_last_registry_empty">Sin registros</string>
 
-    <!-- Latency card -->
     <string name="dashboard_latency_title">Latencia</string>
 
-    <!-- Variance card -->
     <string name="dashboard_variance_title">Varianza</string>
     <string name="dashboard_variance_last_week">Última semana</string>
     <string name="dashboard_variance_last_month">Último mes</string>
@@ -123,8 +105,28 @@
     <string name="dashboard_variance_format_positive">+%.2f%%</string>
     <string name="dashboard_variance_format_negative">%.2f%%</string>
 
-    <!-- Platform labels -->
     <string name="platform_steam">Steam</string>
-    <string name="platform_gamerpay">GamerPay</string>
+    <string name="platform_buff">Buff</string>
     <string name="platform_csfloat">CSFloat</string>
+    <string name="price_missing">—</string>
+    <string name="registros_consulta_no_positions">No tienes posiciones para consultar.</string>
+    <string name="registros_consulta_position_limit">Máximo 250 posiciones por registro.</string>
+    <string name="registros_consulta_error">No se pudo crear el registro.</string>
+    <string name="registro_view_detail">Ver detalles</string>
+    <string name="registro_detail_not_found">Registro no encontrado</string>
+    <string name="registro_detail_prices_error">Error al cargar los precios</string>
+    <string name="registro_detail_purchase_price">Precio medio: %1$s</string>
+    <string name="add_item_loading">Cargando catálogo…</string>
+    <string name="add_item_catalog_error">No se pudo cargar el catálogo.</string>
+    <string name="user_item_purchase_price_hint">Precio medio de compra (opcional)</string>
+    <string name="user_item_invalid_purchase_price">Introduce un precio entre 0 y 99.999.999,99 con hasta dos decimales.</string>
+    <string name="user_item_increment">Incrementar cantidad</string>
+    <string name="user_item_decrement">Decrementar cantidad</string>
+    <string name="user_item_save">Guardar posición</string>
+    <string name="user_item_delete">Eliminar posición</string>
+    <string name="user_items_delete_confirm_title">Eliminar posición</string>
+    <string name="user_items_delete_confirm_message">¿Quieres eliminar esta posición? Su historial se conservará.</string>
+    <string name="user_items_deleted">Posición eliminada</string>
+    <string name="user_items_not_found">La posición ya no está disponible.</string>
+    <string name="user_items_delete_error">No se pudo eliminar la posición.</string>
 </resources>

@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted.
+Superseded by 0004 for the former market, zero-valued missing prices and
+case-insensitive name lookup. The CSFloat download and failure policy remains
+accepted.
 
 ## Context
 

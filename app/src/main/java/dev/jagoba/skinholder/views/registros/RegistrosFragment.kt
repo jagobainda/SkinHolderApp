@@ -21,9 +21,10 @@ import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jagoba.skinholder.R
 import dev.jagoba.skinholder.databinding.FragmentRegistrosBinding
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -38,7 +39,7 @@ class RegistrosFragment :
     private lateinit var adapter: RegistrosAdapter
 
     private val sortFields = SortField.entries.toTypedArray()
-    private val chipDateFormat = SimpleDateFormat("dd/MM/yy", Locale.getDefault())
+    private val chipDateFormat = DateTimeFormatter.ofPattern("dd/MM/yy")
     private var pendingScrollToTop = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -92,8 +93,10 @@ class RegistrosFragment :
 
             picker.addOnPositiveButtonClickListener { selection ->
                 pendingScrollToTop = true
-                viewModel.setDateRange(selection.first, selection.second + 86_399_999L) // end of day
-                updateDateChipText(selection.first, selection.second)
+                val start = Instant.ofEpochMilli(selection.first).atOffset(ZoneOffset.UTC).toLocalDate()
+                val end = Instant.ofEpochMilli(selection.second).atOffset(ZoneOffset.UTC).toLocalDate()
+                viewModel.setDateRange(start, end)
+                updateDateChipText(start, end)
                 binding.chipDateRange.isCloseIconVisible = true
             }
 
@@ -108,18 +111,20 @@ class RegistrosFragment :
         }
     }
 
-    private fun updateDateChipText(startMillis: Long, endMillis: Long) {
-        val start = chipDateFormat.format(Date(startMillis))
-        val end = chipDateFormat.format(Date(endMillis))
-        binding.chipDateRange.text = getString(R.string.registros_date_range_format, start, end)
+    private fun updateDateChipText(start: LocalDate, end: LocalDate) {
+        binding.chipDateRange.text = getString(
+            R.string.registros_date_range_format,
+            chipDateFormat.format(start),
+            chipDateFormat.format(end),
+        )
     }
 
     private fun setupSortControls() {
         val sortLabels = arrayOf(
             getString(R.string.registros_sort_fecha),
-            getString(R.string.registros_sort_steam),
-            getString(R.string.registros_sort_gamerpay),
-            getString(R.string.registros_sort_csfloat),
+            getString(R.string.platform_steam),
+            getString(R.string.platform_csfloat),
+            getString(R.string.platform_buff),
         )
 
         val spinnerAdapter = ArrayAdapter(
@@ -254,20 +259,20 @@ class RegistrosFragment :
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect { event ->
                     when (event) {
-                        is RegistrosEvent.Deleted ->
-                            showAnchoredSnackbar(event.message, Snackbar.LENGTH_SHORT)
+                        RegistrosEvent.Deleted ->
+                            showAnchoredSnackbar(getString(R.string.registros_deleted), Snackbar.LENGTH_SHORT)
 
-                        is RegistrosEvent.DeleteError ->
-                            showAnchoredSnackbar(event.message, Snackbar.LENGTH_LONG)
+                        RegistrosEvent.DeleteError ->
+                            showAnchoredSnackbar(getString(R.string.registros_delete_error), Snackbar.LENGTH_LONG)
 
-                        is RegistrosEvent.ConsultaSuccess ->
+                        RegistrosEvent.ConsultaSuccess ->
                             showColoredSnackbar(
                                 getString(R.string.registros_consulta_success),
                                 R.color.status_success,
                             )
 
                         is RegistrosEvent.ConsultaError ->
-                            showColoredSnackbar(event.message, R.color.status_error)
+                            showColoredSnackbar(getString(event.messageRes), R.color.status_error)
                     }
                 }
             }
@@ -288,7 +293,6 @@ class RegistrosFragment :
             .show()
     }
 
-    // RegistroActions
     override fun onViewDetail(registroId: Long) {
         findNavController().navigate(
             R.id.action_registros_to_detail,

@@ -2,6 +2,8 @@
 
 Lógica de negocio y casos de uso.
 
-- Cada clase orquesta uno o más repositorios/APIs para resolver una operación de negocio.
-- `SteamPriceLogic`: consulta de precios del mercado de Steam con limitador de ritmo, reintentos ante 429 y errores transitorios, y parseo del precio.
-- Los ViewModels consumen esta capa, nunca acceden directamente a `dataservice/`.
+- `SteamPriceLogic` aplica el ritmo, los reintentos y el parseo de Steam.
+- `RegistroPriceLogic` reúne los precios de Steam, CSFloat y Buff por posición
+  para crear el registro.
+- `PurchasePrice` interpreta los precios medios de alta y edición con el
+  separador decimal del dispositivo.

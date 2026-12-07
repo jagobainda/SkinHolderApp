@@ -9,6 +9,4 @@ data class Logger(
     val logTypeId: Int,
     @SerializedName("logPlaceId")
     val logPlaceId: Int,
-    @SerializedName("userId")
-    val userId: Int,
 )
