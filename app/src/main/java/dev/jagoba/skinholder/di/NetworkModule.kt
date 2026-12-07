@@ -1,5 +1,6 @@
 package dev.jagoba.skinholder.di
 
+import com.google.gson.GsonBuilder
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -12,7 +13,6 @@ import dev.jagoba.skinholder.core.SessionRefreshCoordinator
 import dev.jagoba.skinholder.core.TokenAuthenticator
 import dev.jagoba.skinholder.core.TokenRefresher
 import dev.jagoba.skinholder.dataservice.api.AuthApi
-import dev.jagoba.skinholder.dataservice.api.ItemPrecioApiService
 import dev.jagoba.skinholder.dataservice.api.ItemsApiService
 import dev.jagoba.skinholder.dataservice.api.LogApiService
 import dev.jagoba.skinholder.dataservice.api.RegistroApiService
@@ -113,8 +113,11 @@ object NetworkModule {
     fun provideRetrofit(okHttpClient: OkHttpClient): Retrofit = Retrofit.Builder()
         .baseUrl(BASE_URL)
         .client(okHttpClient)
-        .addConverterFactory(GsonConverterFactory.create())
+        .addConverterFactory(businessJsonConverter())
         .build()
+
+    internal fun businessJsonConverter(): GsonConverterFactory =
+        GsonConverterFactory.create(GsonBuilder().serializeNulls().create())
 
     @Provides
     @Singleton
@@ -124,11 +127,6 @@ object NetworkModule {
     @Singleton
     fun provideUserItemApiService(retrofit: Retrofit): UserItemApiService =
         retrofit.create(UserItemApiService::class.java)
-
-    @Provides
-    @Singleton
-    fun provideItemPrecioApiService(retrofit: Retrofit): ItemPrecioApiService =
-        retrofit.create(ItemPrecioApiService::class.java)
 
     @Provides
     @Singleton

@@ -1,6 +1,7 @@
 package dev.jagoba.skinholder.dataservice.repository
 
 import dev.jagoba.skinholder.core.AuthSessionManager
+import dev.jagoba.skinholder.core.SessionExpiredException
 import dev.jagoba.skinholder.dataservice.api.StatsApiService
 import dev.jagoba.skinholder.models.dashboard.ConnectionStats
 import dev.jagoba.skinholder.models.dashboard.DashboardStats
@@ -34,8 +35,10 @@ class DashboardRepository @Inject constructor(
         .retryOnConnectionFailure(false)
         .build()
 
+    val registroUpdates = registroRepository.updates
+
     suspend fun getDashboardStats(): DashboardStats = coroutineScope {
-        val lastRegistroDeferred = async { registroRepository.getLastRegistro() }
+        val lastRegistroDeferred = async { registroRepository.getLatestRegistro() }
         val varianceDeferred = async { fetchVarianceStats() }
         val dbPingDeferred = async { measureDatabaseLatency() }
         val externalLatenciesDeferred = async { measureAllLatencies() }
@@ -52,11 +55,11 @@ class DashboardRepository @Inject constructor(
             uptime = calculateUptimeHours(),
         )
 
-        val lastRegistry = lastRegistroResult.getOrNull()?.takeIf { it.registroId > 0L }?.let {
+        val lastRegistry = lastRegistroResult.getOrElse { if (it is SessionExpiredException) throw it else null }?.let {
             LastRegistryStats(
                 totalSteam = it.totalSteam,
-                totalGamepay = it.totalGamerPay,
-                totalCsfloat = it.totalCsFloat,
+                totalCsFloat = it.totalCsFloat,
+                totalBuff = it.totalBuff,
             )
         }
 
@@ -93,33 +96,33 @@ class DashboardRepository @Inject constructor(
 
     private suspend fun measureAllLatencies(): LatencyStats = coroutineScope {
         val steam = async(Dispatchers.IO) { measureHead(URL_STEAM) }
-        val gamerpay = async(Dispatchers.IO) { measureHead(URL_GAMERPAY) }
         val csfloat = async(Dispatchers.IO) { measureHead(URL_CSFLOAT) }
+        val buff = async(Dispatchers.IO) { measureHead(URL_BUFF) }
         LatencyStats(
             steam = steam.await(),
-            gamerpay = gamerpay.await(),
             csfloat = csfloat.await(),
+            buff = buff.await(),
         )
     }
 
     private fun measureHead(url: String): Long = runCatching {
         val request = Request.Builder().url(url).head().build()
         measureTimeMillis {
-            pingClient.newCall(request).execute().use { /* ignore body */ }
+            pingClient.newCall(request).execute().close()
         }
     }.getOrDefault(PING_FAILED)
 
     private fun measureGet(url: String): Long = runCatching {
         val request = Request.Builder().url(url).get().build()
         measureTimeMillis {
-            pingClient.newCall(request).execute().use { /* ignore body */ }
+            pingClient.newCall(request).execute().close()
         }
     }.getOrDefault(PING_FAILED)
 
     companion object {
         private const val BASE_URL = "https://shapi.jagoba.dev/"
         private const val URL_STEAM = "https://steamcommunity.com"
-        private const val URL_GAMERPAY = "https://gamerpay.gg"
+        private const val URL_BUFF = "https://prices.csgotrader.app"
         private const val URL_CSFLOAT = "https://csfloat.com"
 
         private const val PING_TIMEOUT_MS = 5_000L

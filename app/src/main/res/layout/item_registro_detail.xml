@@ -14,7 +14,6 @@
         android:layout_height="wrap_content"
         android:padding="12dp">
 
-        <!-- Item name -->
         <TextView
             android:id="@+id/text_item_name"
             android:layout_width="0dp"
@@ -28,7 +27,6 @@
             app:layout_constraintTop_toTopOf="parent"
             tools:text="AK-47 | Redline (Field-Tested)" />
 
-        <!-- Cantidad -->
         <TextView
             android:id="@+id/text_cantidad"
             android:layout_width="wrap_content"
@@ -42,8 +40,8 @@
             app:layout_constraintTop_toTopOf="parent"
             tools:text="3" />
 
-        <!-- Prices row -->
         <LinearLayout
+            android:id="@+id/layout_prices"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -52,7 +50,6 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/text_item_name">
 
-            <!-- Steam -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -63,7 +60,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Steam"
+                    android:text="@string/platform_steam"
                     android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="@color/color_steam" />
 
@@ -78,7 +75,6 @@
 
             </LinearLayout>
 
-            <!-- GamerPay -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -89,33 +85,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="GamerPay"
-                    android:textAppearance="?attr/textAppearanceLabelSmall"
-                    android:textColor="@color/color_gamerpay" />
-
-                <TextView
-                    android:id="@+id/text_precio_gamerpay"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="@color/color_gamerpay"
-                    android:textStyle="bold"
-                    tools:text="11.20 €" />
-
-            </LinearLayout>
-
-            <!-- CSFloat -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="CSFloat"
+                    android:text="@string/platform_csfloat"
                     android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="@color/color_csfloat" />
 
@@ -130,7 +100,44 @@
 
             </LinearLayout>
 
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/platform_buff"
+                    android:textAppearance="?attr/textAppearanceLabelSmall"
+                    android:textColor="@color/color_buff" />
+
+                <TextView
+                    android:id="@+id/text_precio_buff"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="@color/color_buff"
+                    android:textStyle="bold"
+                    tools:text="11.20 €" />
+
+            </LinearLayout>
+
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/text_purchase_price"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="@color/on_surface_variant"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/layout_prices" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

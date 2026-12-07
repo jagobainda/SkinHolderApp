@@ -16,8 +16,8 @@ import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jagoba.skinholder.R
 import dev.jagoba.skinholder.databinding.FragmentRegistroDetailBinding
-import java.text.SimpleDateFormat
-import java.util.Locale
+import dev.jagoba.skinholder.views.priceText
+import dev.jagoba.skinholder.views.registros.formatRegistroDate
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -29,8 +29,6 @@ class RegistroDetailFragment : Fragment() {
     private lateinit var adapter: RegistroDetailAdapter
 
     private val sortFields = DetailSortField.entries.toTypedArray()
-    private val inputFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault())
-    private val displayFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
     private var pendingScrollToTop = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -57,9 +55,9 @@ class RegistroDetailFragment : Fragment() {
         val sortLabels = arrayOf(
             getString(R.string.registro_detail_sort_name),
             getString(R.string.registro_detail_sort_cantidad),
-            getString(R.string.registro_detail_sort_steam),
-            getString(R.string.registro_detail_sort_gamerpay),
-            getString(R.string.registro_detail_sort_csfloat),
+            getString(R.string.platform_steam),
+            getString(R.string.platform_csfloat),
+            getString(R.string.platform_buff),
         )
 
         val spinnerAdapter = ArrayAdapter(
@@ -112,11 +110,11 @@ class RegistroDetailFragment : Fragment() {
                             binding.cardSummary.isVisible = true
                             binding.layoutSort.isVisible = true
 
-                            // Populate header
-                            binding.textDetailFecha.text = formatDate(state.registro.fechaHora)
-                            binding.textDetailTotalSteam.text = formatPrice(state.registro.totalSteam)
-                            binding.textDetailTotalGamerpay.text = formatPrice(state.registro.totalGamerPay)
-                            binding.textDetailTotalCsfloat.text = formatPrice(state.registro.totalCsFloat)
+                            binding.textDetailFecha.text = formatRegistroDate(state.registro.fechaHora)
+                            binding.textDetailTotalSteam.text = requireContext().priceText(state.registro.totalSteam)
+                            binding.textDetailTotalCsfloat.text =
+                                requireContext().priceText(state.registro.totalCsFloat)
+                            binding.textDetailTotalBuff.text = requireContext().priceText(state.registro.totalBuff)
 
                             if (state.items.isEmpty()) {
                                 binding.recyclerDetailItems.isVisible = false
@@ -140,7 +138,7 @@ class RegistroDetailFragment : Fragment() {
                             binding.layoutSort.isVisible = false
                             binding.recyclerDetailItems.isVisible = false
                             binding.layoutDetailEmpty.isVisible = false
-                            Snackbar.make(binding.root, state.message, Snackbar.LENGTH_LONG)
+                            Snackbar.make(binding.root, getString(state.messageRes), Snackbar.LENGTH_LONG)
                                 .setAnchorView(requireActivity().findViewById(R.id.nav_view))
                                 .show()
                         }
@@ -149,15 +147,6 @@ class RegistroDetailFragment : Fragment() {
             }
         }
     }
-
-    private fun formatDate(dateStr: String): String = try {
-        val date = inputFormat.parse(dateStr)
-        date?.let { displayFormat.format(it) } ?: dateStr
-    } catch (_: Exception) {
-        dateStr
-    }
-
-    private fun formatPrice(price: Double): String = String.format(Locale.getDefault(), "%.2f €", price)
 
     override fun onDestroyView() {
         super.onDestroyView()

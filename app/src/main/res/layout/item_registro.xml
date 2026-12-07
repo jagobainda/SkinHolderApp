@@ -14,7 +14,6 @@
         android:layout_height="wrap_content"
         android:padding="16dp">
 
-        <!-- Fecha -->
         <TextView
             android:id="@+id/text_fecha"
             android:layout_width="0dp"
@@ -26,30 +25,27 @@
             app:layout_constraintTop_toTopOf="parent"
             tools:text="20/04/2026 14:30" />
 
-        <!-- View detail button -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_view_detail"
             style="@style/Widget.Material3.Button.IconButton"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:contentDescription="Ver detalles"
+            android:contentDescription="@string/registro_view_detail"
             app:icon="@drawable/ic_visibility"
             app:layout_constraintEnd_toStartOf="@id/btn_delete"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- Delete button -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_delete"
             style="@style/Widget.Material3.Button.IconButton"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:contentDescription="Eliminar"
+            android:contentDescription="@string/dialog_delete"
             app:icon="@drawable/ic_delete"
             app:iconTint="@color/delete_red"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- Prices row -->
         <LinearLayout
             android:id="@+id/layout_prices"
             android:layout_width="0dp"
@@ -60,7 +56,6 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/text_fecha">
 
-            <!-- Steam -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -71,7 +66,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Steam"
+                    android:text="@string/platform_steam"
                     android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="@color/color_steam" />
 
@@ -86,7 +81,6 @@
 
             </LinearLayout>
 
-            <!-- GamerPay -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -97,33 +91,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="GamerPay"
-                    android:textAppearance="?attr/textAppearanceLabelSmall"
-                    android:textColor="@color/color_gamerpay" />
-
-                <TextView
-                    android:id="@+id/text_total_gamerpay"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                    android:textColor="@color/color_gamerpay"
-                    android:textStyle="bold"
-                    tools:text="98.76 €" />
-
-            </LinearLayout>
-
-            <!-- CSFloat -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="CSFloat"
+                    android:text="@string/platform_csfloat"
                     android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="@color/color_csfloat" />
 
@@ -135,6 +103,31 @@
                     android:textColor="@color/color_csfloat"
                     android:textStyle="bold"
                     tools:text="110.00 €" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/platform_buff"
+                    android:textAppearance="?attr/textAppearanceLabelSmall"
+                    android:textColor="@color/color_buff" />
+
+                <TextView
+                    android:id="@+id/text_total_buff"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="@color/color_buff"
+                    android:textStyle="bold"
+                    tools:text="98.76 €" />
 
             </LinearLayout>
 

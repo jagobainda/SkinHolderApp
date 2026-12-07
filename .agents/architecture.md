@@ -72,8 +72,18 @@ through
 not through SkinHolderAPI, see
 [ADR 0002](decisions/0002-steam-market-requests.md).
 
-Registros CSFloat prices come from the public CSFloat `listings/price-list` and
-`meta/exchange-rates` endpoints, downloaded once per query by
-[CSFloatApi](../app/src/main/java/dev/jagoba/skinholder/dataservice/api/CSFloatApi.kt),
-not through SkinHolderAPI, see
-[ADR 0003](decisions/0003-csfloat-public-price-list.md).
+Registros price collection uses
+[RegistroPriceLogic](../app/src/main/java/dev/jagoba/skinholder/logic/RegistroPriceLogic.kt).
+It uses Steam market hash names and passes every position's prices to
+[RegistroRepository](../app/src/main/java/dev/jagoba/skinholder/dataservice/repository/RegistroRepository.kt)
+for a single atomic record creation. Historical details come from the API.
+
+[CSFloatApi](../app/src/main/java/dev/jagoba/skinholder/dataservice/api/CSFloatApi.kt)
+and [BuffPriceApi](../app/src/main/java/dev/jagoba/skinholder/dataservice/api/BuffPriceApi.kt)
+use separate public feeds and share one EUR lookup per query.
+[ADR 0004](decisions/0004-buff-market-and-api-v2.md) describes the v2 endpoints,
+market name matching and missing prices.
+
+[ItemsRepository](../app/src/main/java/dev/jagoba/skinholder/dataservice/repository/ItemsRepository.kt)
+shares one catalog download per authenticated session. The position picker
+filters on `Dispatchers.Default` and displays results in a `RecyclerView`.

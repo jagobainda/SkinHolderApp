@@ -1,18 +1,17 @@
 package dev.jagoba.skinholder.models.registros
 
 import com.google.gson.annotations.SerializedName
+import java.math.BigDecimal
 
 data class Registro(
-    @SerializedName("registroid")
-    val registroId: Long = 0,
-    @SerializedName("fechahora")
-    val fechaHora: String = "",
-    @SerializedName("totalsteam")
-    val totalSteam: Double = 0.0,
-    @SerializedName("totalgamerpay")
-    val totalGamerPay: Double = 0.0,
-    @SerializedName("totalcsfloat")
-    val totalCsFloat: Double = 0.0,
-    @SerializedName("userid")
-    val userId: Int = 0,
+    @SerializedName("registroId")
+    val registroId: Long,
+    @SerializedName("fechaHora")
+    val fechaHora: String,
+    @SerializedName("totalSteam")
+    val totalSteam: BigDecimal?,
+    @SerializedName("totalCsFloat")
+    val totalCsFloat: BigDecimal?,
+    @SerializedName("totalBuff")
+    val totalBuff: BigDecimal?,
 )

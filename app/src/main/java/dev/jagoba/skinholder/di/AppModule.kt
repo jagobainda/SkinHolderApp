@@ -5,9 +5,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dev.jagoba.skinholder.core.AuthSessionManager
+import dev.jagoba.skinholder.dataservice.api.BuffPriceApi
 import dev.jagoba.skinholder.dataservice.api.CSFloatApi
-import dev.jagoba.skinholder.dataservice.api.GamerPayApi
-import dev.jagoba.skinholder.dataservice.api.ItemPrecioApiService
 import dev.jagoba.skinholder.dataservice.api.ItemsApiService
 import dev.jagoba.skinholder.dataservice.api.LogApiService
 import dev.jagoba.skinholder.dataservice.api.RegistroApiService
@@ -17,7 +16,6 @@ import dev.jagoba.skinholder.dataservice.api.UserItemApiService
 import dev.jagoba.skinholder.dataservice.api.UserSettingsApiService
 import dev.jagoba.skinholder.dataservice.repository.DashboardRepository
 import dev.jagoba.skinholder.dataservice.repository.ExternalRepository
-import dev.jagoba.skinholder.dataservice.repository.ItemPrecioRepository
 import dev.jagoba.skinholder.dataservice.repository.ItemsRepository
 import dev.jagoba.skinholder.dataservice.repository.LogRepository
 import dev.jagoba.skinholder.dataservice.repository.RegistroRepository
@@ -38,7 +36,8 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideItemsRepository(api: ItemsApiService): ItemsRepository = ItemsRepository(api)
+    fun provideItemsRepository(api: ItemsApiService, authSessionManager: AuthSessionManager): ItemsRepository =
+        ItemsRepository(api, authSessionManager::getSessionLifetime)
 
     @Provides
     @Singleton
@@ -46,16 +45,12 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideItemPrecioRepository(api: ItemPrecioApiService): ItemPrecioRepository = ItemPrecioRepository(api)
-
-    @Provides
-    @Singleton
     fun provideRegistroRepository(api: RegistroApiService): RegistroRepository = RegistroRepository(api)
 
     @Provides
     @Singleton
-    fun provideExternalRepository(gamerPayApi: GamerPayApi, csFloatApi: CSFloatApi): ExternalRepository =
-        ExternalRepository(gamerPayApi, csFloatApi)
+    fun provideExternalRepository(csFloatApi: CSFloatApi, buffPriceApi: BuffPriceApi): ExternalRepository =
+        ExternalRepository(csFloatApi, buffPriceApi)
 
     @Provides
     @Singleton
@@ -63,8 +58,7 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideLoggerService(logRepository: LogRepository, authSessionManager: AuthSessionManager): LoggerService =
-        LoggerService(logRepository, authSessionManager)
+    fun provideLoggerService(logRepository: LogRepository): LoggerService = LoggerService(logRepository)
 
     @Provides
     @Singleton

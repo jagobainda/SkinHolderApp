@@ -1,41 +1,18 @@
 package dev.jagoba.skinholder.dataservice.repository
 
 import dev.jagoba.skinholder.dataservice.api.UserItemApiService
-import dev.jagoba.skinholder.models.items.UserItem
+import dev.jagoba.skinholder.models.items.CreateUserItemRequest
+import dev.jagoba.skinholder.models.items.UpdateUserItemRequest
 import javax.inject.Inject
 
 class UserItemRepository @Inject constructor(private val api: UserItemApiService) {
 
-    suspend fun getUserItems(): Result<List<UserItem>> = try {
-        val response = api.getUserItems()
-        if (response.isSuccessful) {
-            Result.success(response.body() ?: emptyList())
-        } else {
-            Result.failure(Exception("Error ${response.code()}: ${response.message()}"))
-        }
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
+    suspend fun getUserItems() = requestResult { api.getUserItems() }
 
-    suspend fun addUserItem(userItem: UserItem): Result<Unit> = try {
-        val response = api.addUserItem(userItem)
-        if (response.isSuccessful) {
-            Result.success(Unit)
-        } else {
-            Result.failure(Exception("Error ${response.code()}: ${response.message()}"))
-        }
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
+    suspend fun addUserItem(request: CreateUserItemRequest) = requestResult { api.addUserItem(request) }
 
-    suspend fun updateUserItem(userItem: UserItem): Result<Unit> = try {
-        val response = api.updateUserItem(userItem)
-        if (response.isSuccessful) {
-            Result.success(Unit)
-        } else {
-            Result.failure(Exception("Error ${response.code()}: ${response.message()}"))
-        }
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
+    suspend fun updateUserItem(id: Long, request: UpdateUserItemRequest) =
+        requestResult { api.updateUserItem(id, request) }
+
+    suspend fun deleteUserItem(id: Long) = requestResult { api.deleteUserItem(id) }
 }

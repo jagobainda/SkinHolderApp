@@ -1,6 +1,6 @@
 package dev.jagoba.skinholder.views.registros
 
-import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -9,22 +9,19 @@ import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import androidx.paging.cachedIn
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.jagoba.skinholder.core.AuthSessionManager
+import dev.jagoba.skinholder.R
 import dev.jagoba.skinholder.core.BaseViewModel
 import dev.jagoba.skinholder.core.SessionExpiredException
-import dev.jagoba.skinholder.dataservice.repository.ExternalRepository
-import dev.jagoba.skinholder.dataservice.repository.ItemPrecioRepository
 import dev.jagoba.skinholder.dataservice.repository.RegistroRepository
 import dev.jagoba.skinholder.dataservice.repository.UserItemRepository
-import dev.jagoba.skinholder.logic.SteamPriceLogic
-import dev.jagoba.skinholder.models.items.ItemPrecio
+import dev.jagoba.skinholder.logic.RegistroPriceLogic
+import dev.jagoba.skinholder.models.registros.CreateRegistroRequest
 import dev.jagoba.skinholder.models.registros.Registro
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,10 +30,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class SortField { FECHA, STEAM, GAMERPAY, CSFLOAT }
+enum class SortField { FECHA, STEAM, CSFLOAT, BUFF }
 
 data class SortOption(val field: SortField = SortField.FECHA, val ascending: Boolean = false)
 
@@ -51,44 +47,27 @@ sealed class ConsultaState {
     data object Idle : ConsultaState()
     data class Loading(val progreso: Int, val total: Int) : ConsultaState()
     data object Success : ConsultaState()
-    data class Error(val message: String) : ConsultaState()
+    data object Error : ConsultaState()
 }
 
-data class ConsultaProgreso(
-    val totalItems: Int = 0,
-    val progresoSteam: Int = 0,
-    val progresoGamerPay: Int = 0,
-    val progresoCSFloat: Int = 0,
-    val totalSteam: Double = 0.0,
-    val totalGamerPay: Double = 0.0,
-    val totalCSFloat: Double = 0.0,
-    val itemsNoListadosGamerPay: Int = 0,
-    val itemsWarningSteam: Int = 0,
-    val itemsErrorSteam: Int = 0,
-)
-
 sealed class RegistrosEvent {
-    data class Deleted(val message: String) : RegistrosEvent()
-    data class DeleteError(val message: String) : RegistrosEvent()
-    data class ConsultaSuccess(val registroId: Long) : RegistrosEvent()
-    data class ConsultaError(val message: String) : RegistrosEvent()
+    data object Deleted : RegistrosEvent()
+    data object DeleteError : RegistrosEvent()
+    data object ConsultaSuccess : RegistrosEvent()
+    data class ConsultaError(@StringRes val messageRes: Int) : RegistrosEvent()
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class RegistrosViewModel @Inject constructor(
     private val registroRepository: RegistroRepository,
-    private val itemPrecioRepository: ItemPrecioRepository,
     private val userItemRepository: UserItemRepository,
-    private val externalRepository: ExternalRepository,
-    private val steamPriceLogic: SteamPriceLogic,
-    private val authSessionManager: AuthSessionManager,
+    private val registroPriceLogic: RegistroPriceLogic,
 ) : BaseViewModel<RegistrosUiState>(RegistrosUiState.Loading) {
 
     private val _allRegistros = MutableStateFlow<List<Registro>>(emptyList())
 
-    private val _dateRange = MutableStateFlow<Pair<Long, Long>?>(null)
-    val dateRange: StateFlow<Pair<Long, Long>?> = _dateRange
+    private val _dateRange = MutableStateFlow<ClosedRange<LocalDate>?>(null)
 
     private val _sortOption = MutableStateFlow(SortOption())
     val sortOption: StateFlow<SortOption> = _sortOption
@@ -99,52 +78,28 @@ class RegistrosViewModel @Inject constructor(
     private val _consultaState = MutableStateFlow<ConsultaState>(ConsultaState.Idle)
     val consultaState: StateFlow<ConsultaState> = _consultaState.asStateFlow()
 
-    private val _consultaProgreso = MutableStateFlow(ConsultaProgreso())
-    val consultaProgreso: StateFlow<ConsultaProgreso> = _consultaProgreso.asStateFlow()
-
-    private val dateParser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault())
+    private var loadJob: Job? = null
 
     private val filteredSorted: Flow<List<Registro>> = combine(
         _allRegistros,
         _dateRange,
         _sortOption,
     ) { registros, range, sort ->
-        var result = registros
-
-        if (range != null) {
-            result = result.filter { registro ->
-                val time = parseDate(registro.fechaHora)
-                time != null && time >= range.first && time <= range.second
+        val filtered = if (range == null) {
+            registros
+        } else {
+            registros.filter { registro ->
+                parseRegistroDate(registro.fechaHora)?.toLocalDate()?.let { it in range } == true
             }
         }
 
-        result = when (sort.field) {
-            SortField.FECHA -> if (sort.ascending) {
-                result.sortedBy { parseDate(it.fechaHora) ?: 0L }
-            } else {
-                result.sortedByDescending { parseDate(it.fechaHora) ?: 0L }
-            }
-
-            SortField.STEAM -> if (sort.ascending) {
-                result.sortedBy { it.totalSteam }
-            } else {
-                result.sortedByDescending { it.totalSteam }
-            }
-
-            SortField.GAMERPAY -> if (sort.ascending) {
-                result.sortedBy { it.totalGamerPay }
-            } else {
-                result.sortedByDescending { it.totalGamerPay }
-            }
-
-            SortField.CSFLOAT -> if (sort.ascending) {
-                result.sortedBy { it.totalCsFloat }
-            } else {
-                result.sortedByDescending { it.totalCsFloat }
-            }
+        val comparator = when (sort.field) {
+            SortField.FECHA -> compareBy<Registro> { parseRegistroDate(it.fechaHora)?.toInstant() }
+            SortField.STEAM -> compareBy { it.totalSteam }
+            SortField.CSFLOAT -> compareBy { it.totalCsFloat }
+            SortField.BUFF -> compareBy { it.totalBuff }
         }
-
-        result
+        filtered.sortedWith(if (sort.ascending) comparator else comparator.reversed())
     }
 
     val pagingData: Flow<PagingData<Registro>> = filteredSorted.flatMapLatest { list ->
@@ -157,9 +112,10 @@ class RegistrosViewModel @Inject constructor(
         loadRegistros()
     }
 
-    fun loadRegistros() {
+    private fun loadRegistros() {
+        loadJob?.cancel()
         _uiState.value = RegistrosUiState.Loading
-        viewModelScope.launch(exceptionHandler) {
+        loadJob = viewModelScope.launch(exceptionHandler) {
             registroRepository.getRegistros().fold(
                 onSuccess = { registros ->
                     _allRegistros.value = registros
@@ -184,8 +140,8 @@ class RegistrosViewModel @Inject constructor(
         loadRegistros()
     }
 
-    fun setDateRange(startMillis: Long, endMillis: Long) {
-        _dateRange.value = Pair(startMillis, endMillis)
+    fun setDateRange(start: LocalDate, end: LocalDate) {
+        _dateRange.value = start..end
     }
 
     fun clearDateRange() {
@@ -203,27 +159,13 @@ class RegistrosViewModel @Inject constructor(
 
     fun deleteRegistro(registroId: Long) {
         viewModelScope.launch(exceptionHandler) {
-            itemPrecioRepository.deleteItemPrecios(registroId).fold(
+            registroRepository.deleteRegistro(registroId).fold(
                 onSuccess = {
-                    registroRepository.deleteRegistro(registroId).fold(
-                        onSuccess = {
-                            _allRegistros.value = _allRegistros.value.filter { it.registroId != registroId }
-                            if (_allRegistros.value.isEmpty()) {
-                                _uiState.value = RegistrosUiState.Empty
-                            }
-                            _events.emit(RegistrosEvent.Deleted("Registro eliminado"))
-                        },
-                        onFailure = { e ->
-                            if (e !is SessionExpiredException) {
-                                _events.emit(RegistrosEvent.DeleteError(e.message ?: "Error al eliminar"))
-                            }
-                        },
-                    )
+                    loadRegistros()
+                    _events.emit(RegistrosEvent.Deleted)
                 },
-                onFailure = { e ->
-                    if (e !is SessionExpiredException) {
-                        _events.emit(RegistrosEvent.DeleteError(e.message ?: "Error al eliminar"))
-                    }
+                onFailure = { error ->
+                    if (error !is SessionExpiredException) _events.emit(RegistrosEvent.DeleteError)
                 },
             )
         }
@@ -231,147 +173,52 @@ class RegistrosViewModel @Inject constructor(
 
     fun consultarPrecios() {
         if (_consultaState.value is ConsultaState.Loading) return
-
-        _consultaProgreso.value = ConsultaProgreso()
         _consultaState.value = ConsultaState.Loading(progreso = 0, total = 0)
 
         viewModelScope.launch(exceptionHandler) {
             try {
-                val userItems = userItemRepository.getUserItems().getOrElse { error ->
-                    if (error is SessionExpiredException) return@launch
-                    finishConsultaWithError(error.message ?: "Error obteniendo los items del usuario")
-                    return@launch
-                }
+                val positions = userItemRepository.getUserItems().getOrThrow()
+                val total = positions.size
+                when {
+                    total == 0 -> finishConsultaWithError(R.string.registros_consulta_no_positions)
 
-                val total = userItems.size
-                _consultaProgreso.update { it.copy(totalItems = total) }
-                _consultaState.value = ConsultaState.Loading(progreso = 0, total = total)
+                    total > MAX_POSITIONS -> finishConsultaWithError(R.string.registros_consulta_position_limit)
 
-                if (userItems.isEmpty()) {
-                    finishConsultaWithError("No tienes items para consultar")
-                    return@launch
-                }
-
-                val gamerPayPrices = externalRepository.getGamerPayPrices().getOrElse { error ->
-                    if (error is SessionExpiredException) return@launch
-                    emptyList()
-                }
-                Log.d("RegistrosVM", "GamerPay prices loaded: ${gamerPayPrices.size}")
-
-                val csFloatPrices = externalRepository.getCSFloatPrices().getOrElse { emptyMap() }
-
-                val itemPrecios = mutableListOf<ItemPrecio>()
-                var totalSteam = 0.0
-                var totalGamerPay = 0.0
-                var totalCSFloat = 0.0
-                var warningSteam = 0
-                var errorSteam = 0
-                var noListadosGamerPay = 0
-
-                userItems.forEachIndexed { index, userItem ->
-                    val steamHashName = userItem.steamHashName.orEmpty().ifBlank { userItem.itemName.orEmpty() }
-                    val gamerPayLookup = userItem.gamerPayName.orEmpty().ifBlank { userItem.itemName.orEmpty() }
-                    val csFloatLookup = userItem.csFloatMarketHashName.orEmpty().ifBlank { userItem.itemName.orEmpty() }
-
-                    val steamInfo = steamPriceLogic.fetchPrice(steamHashName)
-                    val gamerPayItem = gamerPayPrices.firstOrNull {
-                        it.name.trim().equals(gamerPayLookup.trim(), ignoreCase = true)
+                    else -> {
+                        _consultaState.value = ConsultaState.Loading(progreso = 0, total = total)
+                        val prices = registroPriceLogic.collectPrices(positions) { progress ->
+                            _consultaState.value = ConsultaState.Loading(progreso = progress, total = total)
+                        }
+                        val registro = registroRepository.createRegistro(CreateRegistroRequest(prices)).getOrThrow()
+                        _allRegistros.value = listOf(registro) + _allRegistros.value.filter {
+                            it.registroId != registro.registroId
+                        }
+                        if (loadJob?.isActive == true) {
+                            loadRegistros()
+                        } else {
+                            _uiState.value = RegistrosUiState.Loaded
+                        }
+                        _consultaState.value = ConsultaState.Success
+                        _events.emit(RegistrosEvent.ConsultaSuccess)
                     }
-                    val csFloatPrice = csFloatPrices[csFloatLookup.trim()] ?: 0.0
-
-                    Log.d(
-                        "RegistrosVM",
-                        "item=$gamerPayLookup gp=${gamerPayItem?.price ?: "null"} steam=${steamInfo.price} cs=$csFloatPrice cant=${userItem.cantidad}",
-                    )
-
-                    if (steamInfo.isWarning) warningSteam++
-                    if (steamInfo.isError) errorSteam++
-                    if (gamerPayItem == null) noListadosGamerPay++
-
-                    if (steamInfo.price > 0) totalSteam += steamInfo.price * userItem.cantidad
-                    if (gamerPayItem != null) totalGamerPay += gamerPayItem.price * userItem.cantidad
-                    if (csFloatPrice > 0) totalCSFloat += csFloatPrice * userItem.cantidad
-
-                    itemPrecios.add(
-                        ItemPrecio(
-                            precioSteam = maxOf(steamInfo.price, 0.0),
-                            precioGamerPay = gamerPayItem?.price ?: 0.0,
-                            precioCsFloat = maxOf(csFloatPrice, 0.0),
-                            userItemId = userItem.userItemId,
-                        ),
-                    )
-
-                    val progreso = index + 1
-                    _consultaProgreso.update {
-                        it.copy(
-                            progresoSteam = progreso,
-                            progresoGamerPay = progreso,
-                            progresoCSFloat = progreso,
-                            totalSteam = totalSteam,
-                            totalGamerPay = totalGamerPay,
-                            totalCSFloat = totalCSFloat,
-                            itemsWarningSteam = warningSteam,
-                            itemsErrorSteam = errorSteam,
-                            itemsNoListadosGamerPay = noListadosGamerPay,
-                        )
-                    }
-                    _consultaState.value = ConsultaState.Loading(progreso = progreso, total = total)
                 }
-
-                val registro = Registro(
-                    fechaHora = dateParser.format(Date()),
-                    totalSteam = totalSteam,
-                    totalGamerPay = totalGamerPay,
-                    totalCsFloat = totalCSFloat,
-                    userId = authSessionManager.getUserId(),
-                )
-
-                val registroId = registroRepository.createRegistro(registro).getOrElse { error ->
-                    if (error is SessionExpiredException) return@launch
-                    finishConsultaWithError(error.message ?: "Error creando el registro")
-                    return@launch
-                }
-
-                if (registroId < 1) {
-                    finishConsultaWithError("Error creando el registro")
-                    return@launch
-                }
-
-                val preciosConRegistro = itemPrecios.map { it.copy(registroId = registroId) }
-
-                itemPrecioRepository.createItemPrecios(preciosConRegistro).getOrElse { error ->
-                    if (error is SessionExpiredException) return@launch
-                    finishConsultaWithError(error.message ?: "Error guardando los precios de los items")
-                    return@launch
-                }
-
-                _consultaState.value = ConsultaState.Success
-                _events.emit(RegistrosEvent.ConsultaSuccess(registroId))
-                loadRegistros()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                if (e !is SessionExpiredException) {
-                    finishConsultaWithError(e.message ?: "Error inesperado al consultar precios")
-                }
+            } catch (_: SessionExpiredException) {
+                _consultaState.value = ConsultaState.Idle
+            } catch (_: Exception) {
+                finishConsultaWithError(R.string.registros_consulta_error)
             }
         }
     }
 
-    private suspend fun finishConsultaWithError(message: String) {
-        _consultaState.value = ConsultaState.Error(message)
-        _events.emit(RegistrosEvent.ConsultaError(message))
+    private suspend fun finishConsultaWithError(@StringRes messageRes: Int) {
+        _consultaState.value = ConsultaState.Error
+        _events.emit(RegistrosEvent.ConsultaError(messageRes))
     }
 
-    fun resetConsultaState() {
-        _consultaState.value = ConsultaState.Idle
-        _consultaProgreso.value = ConsultaProgreso()
-    }
-
-    private fun parseDate(dateStr: String): Long? = try {
-        dateParser.parse(dateStr)?.time
-    } catch (_: Exception) {
-        null
+    private companion object {
+        const val MAX_POSITIONS = 250
     }
 }
 

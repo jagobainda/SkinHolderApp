@@ -26,6 +26,7 @@ import dev.jagoba.skinholder.models.dashboard.DashboardStats
 import dev.jagoba.skinholder.models.dashboard.LastRegistryStats
 import dev.jagoba.skinholder.models.dashboard.LatencyStats
 import dev.jagoba.skinholder.models.dashboard.VarianceStats
+import dev.jagoba.skinholder.views.priceText
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -37,12 +38,10 @@ class HomeFragment : Fragment() {
     private val viewModel: HomeViewModel by viewModels()
     private val globalViewModel: GlobalViewModel by activityViewModels()
 
-    private enum class Platform { STEAM, GAMERPAY, CSFLOAT }
+    private enum class Platform { STEAM, CSFLOAT, BUFF }
 
-    /** Local UI state for the variance card platform toggle. */
     private var selectedPlatform: Platform = Platform.STEAM
 
-    /** Cached last successful stats so the toggle can re-render without round-tripping the VM. */
     private var lastStats: DashboardStats? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -110,8 +109,6 @@ class HomeFragment : Fragment() {
         }
     }
 
-    // ---------- Last Registry ----------
-
     private fun bindLastRegistry(b: CardLastRegistryStatsBinding, stats: LastRegistryStats?) {
         if (stats == null) {
             b.textEmpty.visibility = View.VISIBLE
@@ -120,17 +117,15 @@ class HomeFragment : Fragment() {
         }
         b.textEmpty.visibility = View.GONE
         b.groupData.visibility = View.VISIBLE
-        b.textTotalSteam.text = getString(R.string.dashboard_value_eur, stats.totalSteam)
-        b.textTotalGamerpay.text = getString(R.string.dashboard_value_eur, stats.totalGamepay)
-        b.textTotalCsfloat.text = getString(R.string.dashboard_value_eur, stats.totalCsfloat)
+        b.textTotalSteam.text = requireContext().priceText(stats.totalSteam)
+        b.textTotalCsfloat.text = requireContext().priceText(stats.totalCsFloat)
+        b.textTotalBuff.text = requireContext().priceText(stats.totalBuff)
     }
-
-    // ---------- Latency ----------
 
     private fun bindLatency(b: CardLatencyStatsBinding, stats: LatencyStats) {
         applyLatency(b.textLatencySteam, stats.steam)
-        applyLatency(b.textLatencyGamerpay, stats.gamerpay)
         applyLatency(b.textLatencyCsfloat, stats.csfloat)
+        applyLatency(b.textLatencyBuff, stats.buff)
     }
 
     private fun applyLatency(view: android.widget.TextView, latencyMs: Long) {
@@ -149,13 +144,11 @@ class HomeFragment : Fragment() {
         view.setTextColor(ContextCompat.getColor(ctx, color))
     }
 
-    // ---------- Variance ----------
-
     private fun setupVariancePlatformToggle() {
         val card = binding.includeVariance
         card.btnPlatformSteam.setOnClickListener { onPlatformSelected(Platform.STEAM) }
-        card.btnPlatformGamerpay.setOnClickListener { onPlatformSelected(Platform.GAMERPAY) }
         card.btnPlatformCsfloat.setOnClickListener { onPlatformSelected(Platform.CSFLOAT) }
+        card.btnPlatformBuff.setOnClickListener { onPlatformSelected(Platform.BUFF) }
         updatePlatformToggleState()
     }
 
@@ -169,8 +162,8 @@ class HomeFragment : Fragment() {
     private fun updatePlatformToggleState() {
         val card = binding.includeVariance
         card.btnPlatformSteam.isSelected = selectedPlatform == Platform.STEAM
-        card.btnPlatformGamerpay.isSelected = selectedPlatform == Platform.GAMERPAY
         card.btnPlatformCsfloat.isSelected = selectedPlatform == Platform.CSFLOAT
+        card.btnPlatformBuff.isSelected = selectedPlatform == Platform.BUFF
     }
 
     private fun bindVariance(b: CardVarianceStatsBinding, stats: VarianceStats, platform: Platform) {
@@ -181,16 +174,16 @@ class HomeFragment : Fragment() {
                 stats.yearlyVariancePercentSteam,
             )
 
-            Platform.GAMERPAY -> Triple(
-                stats.weeklyVariancePercentGamerPay,
-                stats.monthlyVariancePercentGamerPay,
-                stats.yearlyVariancePercentGamerPay,
-            )
-
             Platform.CSFLOAT -> Triple(
                 stats.weeklyVariancePercentCSFloat,
                 stats.monthlyVariancePercentCSFloat,
                 stats.yearlyVariancePercentCSFloat,
+            )
+
+            Platform.BUFF -> Triple(
+                stats.weeklyVariancePercentBuff,
+                stats.monthlyVariancePercentBuff,
+                stats.yearlyVariancePercentBuff,
             )
         }
         applyVariance(b.iconVarianceWeek, b.textVarianceWeek, week)

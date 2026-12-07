@@ -4,45 +4,51 @@ import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import dev.jagoba.skinholder.R
 import dev.jagoba.skinholder.databinding.ItemAvailableItemBinding
 import dev.jagoba.skinholder.models.items.Item
 
 class AvailableItemAdapter(private val onSelect: (Item) -> Unit) :
-    ListAdapter<Item, AvailableItemAdapter.ViewHolder>(DiffCallback) {
+    RecyclerView.Adapter<AvailableItemAdapter.ViewHolder>() {
 
-    // Selection state lives only in the adapter, not in the list model.
-    var selectedItemId: Int? = null
-        private set
+    private var selectedItemId: Int? = null
+    private var items: List<Item> = emptyList()
 
-    /** Update the selected row. Only the two affected rows are notified. */
-    fun select(itemId: Int?) {
-        if (selectedItemId == itemId) return
-        val old = selectedItemId
-        selectedItemId = itemId
-        if (old != null) {
-            val idx = currentList.indexOfFirst { it.itemId == old }
-            if (idx >= 0) notifyItemChanged(idx)
-        }
-        if (itemId != null) {
-            val idx = currentList.indexOfFirst { it.itemId == itemId }
-            if (idx >= 0) notifyItemChanged(idx)
-        }
+    init {
+        setHasStableIds(true)
+        stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
     }
 
-    /**
-     * Re-apply selection highlight whenever a new list is dispatched by submitList.
-     * Needed because select() may be called while AsyncListDiffer is still computing,
-     * so currentList is stale and notifyItemChanged targets the wrong (or missing) index.
-     */
-    override fun onCurrentListChanged(previousList: List<Item>, currentList: List<Item>) {
-        super.onCurrentListChanged(previousList, currentList)
-        val selId = selectedItemId ?: return
-        val idx = currentList.indexOfFirst { it.itemId == selId }
-        if (idx >= 0) notifyItemChanged(idx)
+    override fun getItemCount(): Int = items.size
+
+    override fun getItemId(position: Int): Long = items[position].itemId.toLong()
+
+    fun submitItems(items: List<Item>) {
+        if (this.items === items) return
+        val previousSize = this.items.size
+        this.items = items
+        if (previousSize > 0) notifyItemRangeRemoved(0, previousSize)
+        if (items.isNotEmpty()) notifyItemRangeInserted(0, items.size)
+    }
+
+    fun select(itemId: Int?, recyclerView: RecyclerView) {
+        val previous = selectedItemId
+        if (previous == itemId) return
+        selectedItemId = itemId
+        updateAttachedSelection(recyclerView, previous)
+        updateAttachedSelection(recyclerView, itemId)
+    }
+
+    private fun updateAttachedSelection(recyclerView: RecyclerView, id: Int?) {
+        if (id == null) return
+        val holder = recyclerView.findViewHolderForItemId(id.toLong()) as? ViewHolder
+        holder?.updateSelection(id.toLong())
+    }
+
+    override fun onViewAttachedToWindow(holder: ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+        holder.updateSelection(holder.itemId)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -55,15 +61,21 @@ class AvailableItemAdapter(private val onSelect: (Item) -> Unit) :
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        holder.bind(items[position])
     }
 
     inner class ViewHolder(private val binding: ItemAvailableItemBinding) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(item: Item) {
-            binding.textItemNombre.text = item.nombre
+            binding.textItemNombre.text = item.marketHashName
+            updateSelection(item.itemId.toLong())
+            binding.rowRoot.setOnClickListener { onSelect(item) }
+        }
+
+        fun updateSelection(id: Long) {
             val ctx = itemView.context
-            val isSelected = item.itemId != 0 && item.itemId == selectedItemId
+            val isSelected = id == selectedItemId?.toLong()
+            binding.rowRoot.isSelected = isSelected
             if (isSelected) {
                 binding.rowRoot.setBackgroundColor(
                     ContextCompat.getColor(ctx, R.color.surface_container_highest),
@@ -77,14 +89,6 @@ class AvailableItemAdapter(private val onSelect: (Item) -> Unit) :
                     ContextCompat.getColor(ctx, R.color.on_surface),
                 )
             }
-            binding.rowRoot.setOnClickListener { onSelect(item) }
         }
-    }
-
-    private object DiffCallback : DiffUtil.ItemCallback<Item>() {
-        override fun areItemsTheSame(oldItem: Item, newItem: Item) =
-            oldItem.itemId == newItem.itemId && oldItem.itemId != 0
-
-        override fun areContentsTheSame(oldItem: Item, newItem: Item) = oldItem == newItem
     }
 }

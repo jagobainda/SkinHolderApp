@@ -12,6 +12,8 @@ import dev.jagoba.skinholder.models.auth.TokenResponse
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -27,6 +29,9 @@ class AuthSessionManager @Inject constructor(
 
     private val dataStore: DataStore<Preferences> = context.applicationContext.authDataStore
     private val stateMutex = Mutex()
+
+    @Volatile
+    private var sessionLifetime: Job? = null
 
     @Volatile
     private var accessToken: String? = null
@@ -48,6 +53,8 @@ class AuthSessionManager @Inject constructor(
 
     @Volatile
     private var appStartTimeMillis: Long = 0L
+
+    fun getSessionLifetime(): Job? = sessionLifetime
 
     override fun getAccessToken(): String? = accessToken
 
@@ -87,6 +94,8 @@ class AuthSessionManager @Inject constructor(
     }
 
     suspend fun saveSession(tokens: TokenResponse, keepSession: Boolean) = stateMutex.withLock {
+        sessionLifetime?.cancel()
+        sessionLifetime = SupervisorJob()
         accessToken = tokens.accessToken
         refreshToken = tokens.refreshToken
         persistRefreshToken = keepSession
@@ -102,6 +111,7 @@ class AuthSessionManager @Inject constructor(
             if (expectedRefreshToken != null && refreshToken != expectedRefreshToken) {
                 return@withLock false
             }
+            if (sessionLifetime == null) sessionLifetime = SupervisorJob()
             accessToken = tokens.accessToken
             refreshToken = tokens.refreshToken
             persistedRefreshLoaded = true
@@ -127,6 +137,8 @@ class AuthSessionManager @Inject constructor(
         }
 
     private suspend fun clearSessionLocked(keepLastUsername: Boolean) {
+        sessionLifetime?.cancel()
+        sessionLifetime = null
         accessToken = null
         refreshToken = null
         persistRefreshToken = false

@@ -1,18 +1,29 @@
 package dev.jagoba.skinholder.views.useritems
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jagoba.skinholder.R
 import dev.jagoba.skinholder.core.BaseViewModel
 import dev.jagoba.skinholder.core.SessionExpiredException
 import dev.jagoba.skinholder.dataservice.repository.UserItemRepository
+import dev.jagoba.skinholder.logic.POSITION_QUANTITY_RANGE
+import dev.jagoba.skinholder.logic.PurchasePrice
+import dev.jagoba.skinholder.models.items.UpdateUserItemRequest
 import dev.jagoba.skinholder.models.items.UserItem
+import java.net.HttpURLConnection
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 
 data class UserItemUiModel(
     val userItem: UserItem,
@@ -26,7 +37,7 @@ enum class SaveResult { SUCCESS, ERROR }
 sealed class UserItemsUiState {
     data object Loading : UserItemsUiState()
     data class Success(val items: List<UserItemUiModel>) : UserItemsUiState()
-    data class Error(val message: String) : UserItemsUiState()
+    data object Error : UserItemsUiState()
     data object Empty : UserItemsUiState()
 }
 
@@ -35,158 +46,149 @@ class UserItemsViewModel @Inject constructor(private val userItemRepository: Use
     BaseViewModel<UserItemsUiState>(UserItemsUiState.Loading) {
 
     val searchQuery = MutableStateFlow("")
+    private val _messages = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+    val messages = _messages.asSharedFlow()
+
+    private val priceDrafts = mutableMapOf<Long, String>()
+    private var loadJob: Job? = null
+    private var reloadPending = false
 
     val filteredItems: StateFlow<UserItemsUiState> = combine(_uiState, searchQuery) { state, query ->
-        when (state) {
-            is UserItemsUiState.Success -> {
-                val filtered = if (query.isBlank()) {
-                    state.items
-                } else {
-                    state.items.filter {
-                        it.userItem.itemName.orEmpty().contains(query, ignoreCase = true)
-                    }
-                }
-                if (filtered.isEmpty()) UserItemsUiState.Empty else UserItemsUiState.Success(filtered)
-            }
-
-            else -> state
+        if (state is UserItemsUiState.Success) {
+            val search = query.trim()
+            val items = state.items.filter { it.userItem.marketHashName.contains(search, ignoreCase = true) }
+            if (items.isEmpty()) UserItemsUiState.Empty else UserItemsUiState.Success(items)
+        } else {
+            state
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserItemsUiState.Loading)
 
     init {
-        loadItems()
-    }
-
-    fun loadItems() {
-        _uiState.value = UserItemsUiState.Loading
-        viewModelScope.launch(exceptionHandler) {
-            val result = userItemRepository.getUserItems()
-            result.fold(
-                onSuccess = { items ->
-                    if (items.isEmpty()) {
-                        _uiState.value = UserItemsUiState.Empty
-                    } else {
-                        val sorted = items.sortedBy { it.itemName.orEmpty().lowercase() }
-                        _uiState.value = UserItemsUiState.Success(
-                            sorted.map { UserItemUiModel(it) },
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    if (error !is SessionExpiredException) {
-                        _uiState.value = UserItemsUiState.Error(
-                            error.message ?: "Error inesperado",
-                        )
-                    }
-                },
-            )
-        }
+        refresh()
     }
 
     fun refresh() {
-        loadItems()
-    }
-
-    fun incrementCantidad(userItemId: Long) {
-        updateItems { items ->
-            items.map {
-                if (it.userItem.userItemId == userItemId) {
-                    it.copy(editedCantidad = it.editedCantidad + 1)
-                } else {
-                    it
-                }
-            }
+        if (currentItems().any { it.isSaving }) {
+            reloadPending = true
+            return
         }
-    }
-
-    fun decrementCantidad(userItemId: Long) {
-        updateItems { items ->
-            items.map {
-                if (it.userItem.userItemId == userItemId && it.editedCantidad > 0) {
-                    it.copy(editedCantidad = it.editedCantidad - 1)
-                } else {
-                    it
-                }
-            }
-        }
-    }
-
-    fun saveItem(userItemId: Long) {
-        val currentState = _uiState.value
-        if (currentState !is UserItemsUiState.Success) return
-
-        val item = currentState.items.find { it.userItem.userItemId == userItemId } ?: return
-
-        updateItems { items ->
-            items.map {
-                if (it.userItem.userItemId == userItemId) {
-                    it.copy(isSaving = true, saveResult = null)
-                } else {
-                    it
-                }
-            }
-        }
-
-        viewModelScope.launch(exceptionHandler) {
-            val updatedUserItem = item.userItem.copy(cantidad = item.editedCantidad)
-            val result = userItemRepository.updateUserItem(updatedUserItem)
-
-            result.fold(
-                onSuccess = {
-                    updateItems { items ->
-                        items.map {
-                            if (it.userItem.userItemId == userItemId) {
-                                it.copy(
-                                    userItem = updatedUserItem,
-                                    isSaving = false,
-                                    saveResult = SaveResult.SUCCESS,
-                                )
-                            } else {
-                                it
-                            }
-                        }
-                    }
+        reloadPending = false
+        loadJob?.cancel()
+        _uiState.value = UserItemsUiState.Loading
+        loadJob = viewModelScope.launch(exceptionHandler) {
+            userItemRepository.getUserItems().fold(
+                onSuccess = { items ->
+                    val sorted = items.sortedBy { it.marketHashName.lowercase() }
+                    priceDrafts.keys.retainAll(sorted.map { it.userItemId }.toSet())
+                    setItems(sorted.map(::UserItemUiModel))
                 },
-                onFailure = {
-                    updateItems { items ->
-                        items.map {
-                            if (it.userItem.userItemId == userItemId) {
-                                it.copy(isSaving = false, saveResult = SaveResult.ERROR)
-                            } else {
-                                it
-                            }
-                        }
-                    }
+                onFailure = { error ->
+                    if (error !is SessionExpiredException) _uiState.value = UserItemsUiState.Error
                 },
             )
+        }
+    }
 
-            // Clear saveResult after a delay for transient feedback
-            kotlinx.coroutines.delay(1500)
-            updateItems { items ->
-                items.map {
-                    if (it.userItem.userItemId == userItemId) {
-                        it.copy(saveResult = null)
-                    } else {
-                        it
-                    }
-                }
+    fun incrementCantidad(id: Long) = adjustQuantity(id, 1)
+
+    fun decrementCantidad(id: Long) = adjustQuantity(id, -1)
+
+    private fun adjustQuantity(id: Long, delta: Int) {
+        updateItem(id) { item ->
+            if (item.isSaving) {
+                item
+            } else {
+                item.copy(
+                    editedCantidad = (item.editedCantidad + delta).coerceIn(POSITION_QUANTITY_RANGE),
+                )
             }
         }
     }
 
-    private fun updateItems(transform: (List<UserItemUiModel>) -> List<UserItemUiModel>) {
-        val currentState = _uiState.value
-        if (currentState is UserItemsUiState.Success) {
-            _uiState.value = UserItemsUiState.Success(transform(currentState.items))
+    fun purchasePriceText(model: UserItemUiModel): String =
+        priceDrafts[model.userItem.userItemId] ?: PurchasePrice.format(model.userItem.precioMedioCompra)
+
+    fun editPurchasePrice(id: Long, value: String) {
+        if (currentItem(id)?.isSaving == false) priceDrafts[id] = value
+    }
+
+    fun saveItem(id: Long) {
+        val item = currentItem(id) ?: return
+        if (item.isSaving || item.editedCantidad !in POSITION_QUANTITY_RANGE) return
+        val price = PurchasePrice.parse(purchasePriceText(item)).getOrElse {
+            showMessage(R.string.user_item_invalid_purchase_price)
+            return
+        }
+
+        updateItem(id) { it.copy(isSaving = true, saveResult = null) }
+        viewModelScope.launch(exceptionHandler) {
+            val request = UpdateUserItemRequest(item.editedCantidad, price)
+            userItemRepository.updateUserItem(id, request).fold(
+                onSuccess = { saved ->
+                    priceDrafts.remove(id)
+                    updateItem(id) { UserItemUiModel(saved, saveResult = SaveResult.SUCCESS) }
+                },
+                onFailure = { error ->
+                    updateItem(id) { it.copy(isSaving = false, saveResult = SaveResult.ERROR) }
+                    reportFailure(error, R.string.user_items_save_error)
+                },
+            )
+            if (reloadPending) refresh()
+            val savedState = currentItem(id)
+            delay(1500)
+            updateItem(id) { if (it === savedState) it.copy(saveResult = null) else it }
         }
     }
 
-    fun ownedItemIds(): List<Int> {
-        val state = _uiState.value
-        return if (state is UserItemsUiState.Success) {
-            state.items.map { it.userItem.itemId }
-        } else {
-            emptyList()
+    fun deleteItem(id: Long) {
+        if (currentItem(id)?.isSaving != false) return
+
+        updateItem(id) { it.copy(isSaving = true, saveResult = null) }
+        viewModelScope.launch(exceptionHandler) {
+            userItemRepository.deleteUserItem(id).fold(
+                onSuccess = {
+                    priceDrafts.remove(id)
+                    setItems(currentItems().filterNot { it.userItem.userItemId == id })
+                    showMessage(R.string.user_items_deleted)
+                },
+                onFailure = { error ->
+                    updateItem(id) { it.copy(isSaving = false) }
+                    reportFailure(error, R.string.user_items_delete_error)
+                },
+            )
+            if (reloadPending) refresh()
         }
     }
+
+    private fun reportFailure(error: Throwable, @StringRes messageRes: Int) {
+        when {
+            error is SessionExpiredException -> Unit
+
+            (error as? HttpException)?.code() == HttpURLConnection.HTTP_NOT_FOUND -> {
+                showMessage(R.string.user_items_not_found)
+                reloadPending = true
+            }
+
+            else -> showMessage(messageRes)
+        }
+    }
+
+    private fun showMessage(@StringRes messageRes: Int) {
+        _messages.tryEmit(messageRes)
+    }
+
+    private fun currentItems(): List<UserItemUiModel> = (_uiState.value as? UserItemsUiState.Success)?.items.orEmpty()
+
+    private fun currentItem(id: Long): UserItemUiModel? = currentItems().find { it.userItem.userItemId == id }
+
+    private fun updateItem(id: Long, update: (UserItemUiModel) -> UserItemUiModel) {
+        val state = _uiState.value as? UserItemsUiState.Success ?: return
+        setItems(state.items.map { if (it.userItem.userItemId == id) update(it) else it })
+    }
+
+    private fun setItems(items: List<UserItemUiModel>) {
+        _uiState.value = if (items.isEmpty()) UserItemsUiState.Empty else UserItemsUiState.Success(items)
+    }
+
+    fun ownedItemIds(): List<Int> = currentItems().map { it.userItem.itemId }
 }

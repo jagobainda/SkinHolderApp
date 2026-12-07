@@ -39,6 +39,7 @@ Details: [general.md](.agents/general.md#no-comments-in-code).
 | Refresh token storage | [.agents/decisions/0001-refresh-token-storage-datastore-keystore.md](.agents/decisions/0001-refresh-token-storage-datastore-keystore.md) |
 | Steam market price requests | [.agents/decisions/0002-steam-market-requests.md](.agents/decisions/0002-steam-market-requests.md) |
 | CSFloat price list | [.agents/decisions/0003-csfloat-public-price-list.md](.agents/decisions/0003-csfloat-public-price-list.md) |
+| Buff prices and API v2 | [.agents/decisions/0004-buff-market-and-api-v2.md](.agents/decisions/0004-buff-market-and-api-v2.md) |
 
 ## Source references
 

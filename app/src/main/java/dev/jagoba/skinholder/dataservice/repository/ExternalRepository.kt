@@ -1,27 +1,21 @@
 package dev.jagoba.skinholder.dataservice.repository
 
+import dev.jagoba.skinholder.dataservice.MarketPrices
+import dev.jagoba.skinholder.dataservice.api.BuffPriceApi
 import dev.jagoba.skinholder.dataservice.api.CSFloatApi
-import dev.jagoba.skinholder.dataservice.api.GamerPayApi
-import dev.jagoba.skinholder.models.steam.GamerPayItemInfo
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 class ExternalRepository @Inject constructor(
-    private val gamerPayApi: GamerPayApi,
     private val csFloatApi: CSFloatApi,
+    private val buffPriceApi: BuffPriceApi,
 ) {
 
-    suspend fun getGamerPayPrices(): Result<List<GamerPayItemInfo>> = try {
-        Result.success(gamerPayApi.fetchPrices())
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
-
-    suspend fun getCSFloatPrices(): Result<Map<String, Double>> = try {
-        Result.success(csFloatApi.fetchPrices())
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Result.failure(e)
+    internal suspend fun getMarketPrices() = coroutineScope {
+        val eur = csFloatApi.fetchEurRate() ?: return@coroutineScope MarketPrices() to MarketPrices()
+        val csFloat = async { csFloatApi.fetchPrices(eur) }
+        val buff = async { buffPriceApi.fetchPrices(eur) }
+        csFloat.await() to buff.await()
     }
 }

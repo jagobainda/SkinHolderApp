@@ -14,7 +14,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import dagger.hilt.android.AndroidEntryPoint
+import dev.jagoba.skinholder.R
 import dev.jagoba.skinholder.databinding.BottomSheetAddUserItemBinding
+import dev.jagoba.skinholder.views.useritems.usePurchasePriceKeyboard
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -48,6 +50,7 @@ class AddUserItemBottomSheet : BottomSheetDialogFragment() {
         adapter = AvailableItemAdapter(viewModel::onSelectItem)
         binding.recyclerAvailableItems.apply {
             layoutManager = LinearLayoutManager(requireContext())
+            itemAnimator = null
             adapter = this@AddUserItemBottomSheet.adapter
         }
     }
@@ -56,34 +59,35 @@ class AddUserItemBottomSheet : BottomSheetDialogFragment() {
         binding.editSearchItems.doAfterTextChanged { text ->
             viewModel.searchQuery.value = text?.toString().orEmpty()
         }
-        binding.editQuantity.doAfterTextChanged { text ->
-            val raw = text?.toString().orEmpty()
-            val digits = raw.filter { it.isDigit() }.take(9)
-            if (digits != raw) {
-                binding.editQuantity.setText(digits)
-                binding.editQuantity.setSelection(digits.length)
-                return@doAfterTextChanged
-            }
-            viewModel.quantityText.value = digits
-        }
+        binding.editPurchasePrice.usePurchasePriceKeyboard()
     }
 
     private fun setupButton() {
-        binding.btnAddItem.setOnClickListener { viewModel.submit() }
+        binding.btnAddItem.setOnClickListener {
+            viewModel.submit(binding.editQuantity.text.toString(), binding.editPurchasePrice.text.toString())
+        }
     }
 
     private fun observeState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel.filteredItems.collectLatest { items ->
-                        adapter.submitList(items)
+                    viewModel.filteredItems.collectLatest { state ->
+                        val items = (state as? AddUserItemUiState.Ready)?.items.orEmpty()
+                        adapter.submitItems(items)
                         binding.textEmptyItems.isVisible = items.isEmpty()
+                        binding.textEmptyItems.setText(
+                            when (state) {
+                                AddUserItemUiState.Loading -> R.string.add_item_loading
+                                AddUserItemUiState.Error -> R.string.add_item_catalog_error
+                                is AddUserItemUiState.Ready -> R.string.add_item_no_items_found
+                            },
+                        )
                     }
                 }
                 launch {
                     viewModel.selectedItemId.collectLatest { id ->
-                        adapter.select(id)
+                        adapter.select(id, binding.recyclerAvailableItems)
                     }
                 }
                 launch {
@@ -102,19 +106,11 @@ class AddUserItemBottomSheet : BottomSheetDialogFragment() {
                 viewModel.events.collectLatest { event ->
                     val ctx = context ?: return@collectLatest
                     when (event) {
-                        is AddUserItemEvent.ValidationError -> {
+                        is AddUserItemEvent.Message -> {
                             Toast.makeText(
                                 ctx,
                                 getString(event.messageRes),
                                 Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-
-                        AddUserItemEvent.SaveError -> {
-                            Toast.makeText(
-                                ctx,
-                                getString(dev.jagoba.skinholder.R.string.add_item_error_add),
-                                Toast.LENGTH_LONG,
                             ).show()
                         }
 
@@ -131,6 +127,7 @@ class AddUserItemBottomSheet : BottomSheetDialogFragment() {
     }
 
     override fun onDestroyView() {
+        binding.recyclerAvailableItems.adapter = null
         super.onDestroyView()
         _binding = null
     }

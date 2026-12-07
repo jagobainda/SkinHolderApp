@@ -1,7 +1,9 @@
 # views/
 
-Capa de UI: Fragments, Activities y ViewModels organizados por feature.
+Fragments, adaptadores y ViewModels organizados por pantalla.
 
-- Cada subcarpeta agrupa un Fragment con su ViewModel correspondiente.
-- `home/`, `dashboard/`, `notifications/`: pantallas principales de la bottom navigation.
-- Los ViewModels extienden `BaseViewModel` y consumen clases de `logic/`.
+- `home/` muestra el último registro, la latencia y la varianza.
+- `registros/` crea, lista y borra registros y muestra sus cantidades y precios
+  medios históricos.
+- `useritems/` permite crear, editar y borrar posiciones. El selector filtra
+  fuera del hilo principal y usa un `RecyclerView` para el catálogo.
