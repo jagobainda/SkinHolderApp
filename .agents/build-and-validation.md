@@ -40,3 +40,31 @@ bytecode, see [app/build.gradle.kts](../app/build.gradle.kts).
   [libs.versions.toml](../gradle/libs.versions.toml); Dependabot bumps them.
 - Do not change `versionCode` or `versionName` in feature work.
 - Keep signing material and `local.properties` out of version control.
+
+## Release signing
+
+Without `keystore.properties`, as on CI, `assembleRelease` builds an unsigned
+`app-release-unsigned.apk`. With it, Gradle signs
+`app/build/outputs/apk/release/app-release.apk` and copies it to
+`release/skinholder-app-<versionName>.apk`. Release/version work is the
+maintainer's, not part of a feature or fix.
+
+Keep the release keystore outside the repository and back it up with its
+passwords: every release must use the same key to update installed copies.
+Generate it once:
+
+```bash
+keytool -genkeypair -v -keystore /path/outside/repository/skinholder-release.jks -keyalg RSA -keysize 4096 -validity 10000 -alias skinholder
+```
+
+Create the ignored `keystore.properties` in the repository root. A relative
+`storeFile` resolves against the repository root:
+
+```properties
+storeFile=C:/path/outside/repository/skinholder-release.jks
+storePassword=...
+keyAlias=skinholder
+keyPassword=...
+```
+
+Use `signingReport` to inspect the variant keys.
