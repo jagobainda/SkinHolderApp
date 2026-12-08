@@ -1,8 +1,19 @@
+import com.android.build.api.artifact.SingleArtifact
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
 }
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) keystorePropertiesFile.inputStream().use { load(it) }
+}
+
+fun keystoreProperty(name: String): String =
+    requireNotNull(keystoreProperties.getProperty(name)) { "$name is missing from keystore.properties" }
 
 android {
     namespace = "dev.jagoba.skinholder"
@@ -18,8 +29,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperty("storeFile"))
+                storePassword = keystoreProperty("storePassword")
+                keyAlias = keystoreProperty("keyAlias")
+                keyPassword = keystoreProperty("keyPassword")
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -36,6 +60,19 @@ android {
     buildFeatures {
         viewBinding = true
         buildConfig = true
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        if (!keystorePropertiesFile.exists()) return@onVariants
+        val versionName = variant.outputs.single().versionName
+        val export = tasks.register<Copy>("exportReleaseApk") {
+            from(variant.artifacts.get(SingleArtifact.APK)) { include("*.apk") }
+            into(rootProject.layout.projectDirectory.dir("release"))
+            rename { "skinholder-app-${versionName.get()}.apk" }
+        }
+        tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(export) }
     }
 }
 

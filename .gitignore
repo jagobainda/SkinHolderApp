@@ -11,8 +11,10 @@ build/
 
 # Local configuration
 local.properties
+keystore.properties
 *.keystore
 *.jks
+/release/
 
 # OS files
 .DS_Store
