@@ -19,7 +19,8 @@
             android:layout_height="wrap_content"
             android:textAppearance="?attr/textAppearanceTitleMedium"
             android:textStyle="bold"
-            android:ellipsize="end"
+            android:ellipsize="marquee"
+            android:marqueeRepeatLimit="marquee_forever"
             android:maxLines="1"
             app:layout_constraintEnd_toStartOf="@id/btn_save"
             app:layout_constraintStart_toStartOf="parent"
@@ -75,6 +76,7 @@
             app:layout_constraintTop_toBottomOf="@id/text_item_name" />
 
         <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/layout_purchase_price"
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -100,12 +102,12 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:layout_marginStart="8dp"
+            android:layout_marginBottom="4dp"
             android:contentDescription="@string/user_item_delete"
             app:icon="@drawable/ic_delete"
             app:iconTint="@color/delete_red"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/btn_save" />
+            app:layout_constraintBottom_toBottomOf="@id/layout_purchase_price"
+            app:layout_constraintEnd_toEndOf="parent" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

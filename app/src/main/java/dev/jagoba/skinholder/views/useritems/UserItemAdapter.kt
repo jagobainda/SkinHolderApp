@@ -51,10 +51,13 @@ class UserItemAdapter(private val actions: UserItemActions) :
 
         init {
             binding.editPurchasePrice.usePurchasePriceKeyboard()
+            binding.textItemName.setHorizontallyScrolling(true)
+            binding.textItemName.setOnClickListener { it.isSelected = !it.isSelected }
         }
 
         fun bind(model: UserItemUiModel) {
             binding.textItemName.text = model.userItem.marketHashName
+            binding.textItemName.isSelected = false
             binding.textCantidad.text = model.editedCantidad.toString()
 
             val id = model.userItem.userItemId
