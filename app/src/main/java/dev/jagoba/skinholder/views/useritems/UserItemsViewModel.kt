@@ -13,6 +13,7 @@ import dev.jagoba.skinholder.models.items.UpdateUserItemRequest
 import dev.jagoba.skinholder.models.items.UserItem
 import java.net.HttpURLConnection
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
@@ -55,13 +57,14 @@ class UserItemsViewModel @Inject constructor(private val userItemRepository: Use
 
     val filteredItems: StateFlow<UserItemsUiState> = combine(_uiState, searchQuery) { state, query ->
         if (state is UserItemsUiState.Success) {
-            val search = query.trim()
-            val items = state.items.filter { it.userItem.marketHashName.contains(search, ignoreCase = true) }
+            val search = ItemSearch(query)
+            val items = state.items.filter { search.matches(it.userItem.marketHashName) }
             if (items.isEmpty()) UserItemsUiState.Empty else UserItemsUiState.Success(items)
         } else {
             state
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserItemsUiState.Loading)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserItemsUiState.Loading)
 
     init {
         refresh()

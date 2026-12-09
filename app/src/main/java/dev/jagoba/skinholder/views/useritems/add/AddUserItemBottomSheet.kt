@@ -2,6 +2,7 @@ package dev.jagoba.skinholder.views.useritems.add
 
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
@@ -12,6 +13,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import dagger.hilt.android.AndroidEntryPoint
 import dev.jagoba.skinholder.R
@@ -39,11 +43,19 @@ class AddUserItemBottomSheet : BottomSheetDialogFragment() {
         val ownedIds = arguments?.getIntArray(ARG_OWNED_IDS)?.toList().orEmpty()
         viewModel.setOwnedItemIds(ownedIds)
 
+        setupSheet()
         setupRecycler()
         setupInputs()
         setupButton()
         observeState()
         observeEvents()
+    }
+
+    private fun setupSheet() {
+        (dialog as? BottomSheetDialog)?.behavior?.apply {
+            skipCollapsed = true
+            state = BottomSheetBehavior.STATE_EXPANDED
+        }
     }
 
     private fun setupRecycler() {
@@ -52,6 +64,15 @@ class AddUserItemBottomSheet : BottomSheetDialogFragment() {
             layoutManager = LinearLayoutManager(requireContext())
             itemAnimator = null
             adapter = this@AddUserItemBottomSheet.adapter
+            addOnItemTouchListener(KeepSheetStillWhileTouched())
+        }
+    }
+
+    private inner class KeepSheetStillWhileTouched : RecyclerView.SimpleOnItemTouchListener() {
+        override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+            val released = e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL
+            (dialog as? BottomSheetDialog)?.behavior?.isDraggable = released
+            return false
         }
     }
 

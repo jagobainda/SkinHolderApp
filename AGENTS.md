@@ -40,6 +40,8 @@ Details: [general.md](.agents/general.md#no-comments-in-code).
 | Steam market price requests | [.agents/decisions/0002-steam-market-requests.md](.agents/decisions/0002-steam-market-requests.md) |
 | CSFloat price list | [.agents/decisions/0003-csfloat-public-price-list.md](.agents/decisions/0003-csfloat-public-price-list.md) |
 | Buff prices and API v2 | [.agents/decisions/0004-buff-market-and-api-v2.md](.agents/decisions/0004-buff-market-and-api-v2.md) |
+| Loading skeleton dimensions | [.agents/decisions/0005-loading-skeleton-dimensions.md](.agents/decisions/0005-loading-skeleton-dimensions.md) |
+| Add item sheet scrolling and name marquee | [.agents/decisions/0006-add-item-sheet-scrolling-and-name-marquee.md](.agents/decisions/0006-add-item-sheet-scrolling-and-name-marquee.md) |
 
 ## Source references
 

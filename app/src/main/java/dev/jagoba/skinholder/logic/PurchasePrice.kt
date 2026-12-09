@@ -17,13 +17,14 @@ internal object PurchasePrice {
     private val maxPrice = BigDecimal("99999999.99")
 
     fun parse(input: String, locale: Locale = Locale.getDefault()): Result<BigDecimal?> {
-        val text = input.trim()
-        if (text.isEmpty()) return Result.success(null)
+        if (input.isBlank()) return Result.success(null)
 
         val format = decimalFormat(locale)
         val separator = format.decimalFormatSymbols.decimalSeparator
+        val text = input.trim().replace('.', separator).replace(',', separator)
         val position = ParsePosition(0)
-        val price = format.parse(text, position) as? BigDecimal
+        val fitsMaxPrice = text.trimStart('0').length <= maxPrice.toPlainString().length
+        val price = if (fitsMaxPrice) format.parse(text, position) as? BigDecimal else null
         return if (
             price != null && position.index == text.length && price.scale() in 0..2 &&
             price in BigDecimal.ZERO..maxPrice && text.all { it in '0'..'9' || it == separator } &&
