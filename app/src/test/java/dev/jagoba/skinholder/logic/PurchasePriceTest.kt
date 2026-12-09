@@ -18,12 +18,17 @@ class PurchasePriceTest {
     }
 
     @Test
-    fun parsesAndFormatsTheDecimalSeparatorForEachLocale() {
-        assertEquals(BigDecimal("12.34"), PurchasePrice.parse(" 12,34 ", spanish).getOrThrow())
-        assertEquals(BigDecimal("12.34"), PurchasePrice.parse("12.34", Locale.US).getOrThrow())
-        assertEquals(BigDecimal("0.10"), PurchasePrice.parse(",10", spanish).getOrThrow())
-        assertTrue(PurchasePrice.parse("12.34", spanish).isFailure)
-        assertTrue(PurchasePrice.parse("12,34", Locale.US).isFailure)
+    fun acceptsDotOrCommaAsDecimalSeparatorInAnyLocaleAndFormatsWithTheLocaleOne() {
+        listOf(spanish, Locale.US).forEach { locale ->
+            assertEquals(BigDecimal("12.34"), PurchasePrice.parse(" 12,34 ", locale).getOrThrow())
+            assertEquals(BigDecimal("12.34"), PurchasePrice.parse("12.34", locale).getOrThrow())
+            assertEquals(BigDecimal("7.25"), PurchasePrice.parse("7.25", locale).getOrThrow())
+            assertEquals(BigDecimal("7.25"), PurchasePrice.parse("7,25", locale).getOrThrow())
+            assertEquals(BigDecimal("0.10"), PurchasePrice.parse(",10", locale).getOrThrow())
+            assertEquals(BigDecimal("0.10"), PurchasePrice.parse(".10", locale).getOrThrow())
+            listOf("1.200,50", "1,200.50", "1.200.50", "1,200,50", "12.,3", "12,.3", "12..3", "12.", ".", "12.345")
+                .forEach { invalid -> assertTrue(invalid, PurchasePrice.parse(invalid, locale).isFailure) }
+        }
         assertEquals("12,34", PurchasePrice.format(BigDecimal("12.34"), spanish))
         assertEquals("", PurchasePrice.format(null, Locale.US))
     }
@@ -70,6 +75,15 @@ class PurchasePriceTest {
             assertTrue(invalid, PurchasePrice.parse(invalid, Locale.US).isFailure)
         }
         assertTrue(PurchasePrice.parse("١٢٫٣٤", Locale.forLanguageTag("ar-EG")).isFailure)
+    }
+
+    @Test(timeout = 2_000)
+    fun handlesHugeAndInfiniteInputsInBoundedTime() {
+        listOf("9".repeat(1_000_000), "∞", "Infinity").forEach { invalid ->
+            assertTrue(invalid, PurchasePrice.parse(invalid, spanish).isFailure)
+            assertTrue(invalid, PurchasePrice.parse(invalid, Locale.US).isFailure)
+        }
+        assertEquals(BigDecimal("1.50"), PurchasePrice.parse("0".repeat(1_000_000) + "1,50", spanish).getOrThrow())
     }
 
     @Test
