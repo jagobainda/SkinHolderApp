@@ -12,6 +12,7 @@ import dev.jagoba.skinholder.logic.PurchasePrice
 import dev.jagoba.skinholder.logic.parsePositionQuantity
 import dev.jagoba.skinholder.models.items.CreateUserItemRequest
 import dev.jagoba.skinholder.models.items.Item
+import dev.jagoba.skinholder.views.useritems.ItemSearch
 import java.net.HttpURLConnection
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -68,11 +69,11 @@ class AddUserItemViewModel @Inject constructor(
             if (state !is AddUserItemUiState.Ready) return@mapLatest state
             withContext(Dispatchers.Default) {
                 val context = currentCoroutineContext()
-                val search = query.trim()
+                val search = ItemSearch(query)
                 AddUserItemUiState.Ready(
                     state.items.filter {
                         context.ensureActive()
-                        it.itemId !in owned && it.marketHashName.contains(search, ignoreCase = true)
+                        it.itemId !in owned && search.matches(it.marketHashName)
                     },
                 )
             }
